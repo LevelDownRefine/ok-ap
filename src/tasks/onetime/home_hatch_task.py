@@ -31,8 +31,7 @@ class HomeHatchTask(BaseGameTask):
             ):
                 break
             self.wait_feature("home_hatch_result", time_out=45, raise_if_not_found=True)
-            self.click(self.box_of_screen(0.76, 0.68, 0.80, 0.72))
-            self.sleep(1)
+            self.click(self.box_of_screen(0.76, 0.68, 0.80, 0.72), after_sleep=1)
         self.send_key("esc", after_sleep=1)
         self.ui_ensure(page_home_building)
 
