@@ -37,13 +37,12 @@ class HomeHatchTask(BaseGameTask):
         self.send_key("esc", after_sleep=1)
         self.ui_ensure(page_home_building)
 
-    def _process_rows(self, top, bottom, rows=1):
-        """查找并处理指定纵向区域中的孵化柱。
+    def _process_row(self, top, bottom):
+        """查找并处理指定纵向区域中一行的孵化柱。
 
         Args:
             top: 扫描区域上边界占屏幕高度的比例。
             bottom: 扫描区域下边界占屏幕高度的比例。
-            rows: 扫描区域覆盖的行数。
 
         Returns:
             int: 区域内识别并处理的孵化柱数量。
@@ -53,26 +52,25 @@ class HomeHatchTask(BaseGameTask):
         for frame in self.loop(2, raise_if_time_out=False):
             for station in self.find_feature("home_hatch_station", box=area, frame=frame, threshold=0.8):
                 column = int((station.center()[0] - area.x) * 4 / area.width)
-                row = int((station.center()[1] - area.y) * rows / area.height)
-                if 0 <= column < 4 and 0 <= row < rows and (row, column) not in stations:
-                    stations[row, column] = station
-            if len(stations) == 4 * rows:
+                if 0 <= column < 4 and column not in stations:
+                    stations[column] = station
+            if len(stations) == 4:
                 break
-        for (row, column), station in sorted(stations.items()):
+        for column, station in sorted(stations.items()):
             self.click_box(station, after_sleep=1)
-            self.logger.info(f"孵化领取：扫描区 {top:.2f}–{bottom:.2f} 第 {row + 1} 行第 {column + 1} 列发现柱子")
+            self.logger.info(f"孵化领取：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
             self._claim_station()
         return len(stations)
 
     def _scroll_to_next_row_at_end(self):
-        """向下滚动两行，并判断列表是否已到末尾。
+        """向下滚动一行，并判断列表是否已到末尾。
 
         Returns:
             bool: 滚动前后的列表画面近似不变时返回 True。
         """
         area = self.box_of_screen(0.0880, 0.1213, 0.7995, 0.8694)
         before = perceptual_hash(area.crop_frame(self.next_frame()))
-        self.scroll_relative(0.5, 0.5, -18, after_sleep=0.2)
+        self.scroll_relative(0.5, 0.5, -9, after_sleep=0.2)
         after = perceptual_hash(area.crop_frame(self.next_frame()))
         return hamming_distance(before, after) <= 3
 
@@ -83,12 +81,13 @@ class HomeHatchTask(BaseGameTask):
         matched = 0
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"孵化领取：检查第 {scroll_index + 1} 屏")
-            matched += self._process_rows(0.14, 0.72, rows=2)
+            matched += self._process_row(0.14, 0.43)
             if matched >= 4:
                 break
             if self._scroll_to_next_row_at_end():
                 self.logger.info("孵化领取：列表已停止，检查最后两行")
-                self._process_rows(0.25, 0.78, rows=2)
+                self._process_row(0.54, 0.78)
+                self._process_row(0.25, 0.49)
                 break
         else:
             self.logger.warning(f"孵化领取：达到 {self.MAX_SCROLLS} 次滚动上限")
