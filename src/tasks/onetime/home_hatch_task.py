@@ -16,6 +16,7 @@ class HomeHatchTask(BaseGameTask):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.visible = False
         self.name = "自动孵化"
         self.description = "目前仅支持收取"
         self.icon = Icons.Task
