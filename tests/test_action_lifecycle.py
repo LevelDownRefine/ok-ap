@@ -59,9 +59,6 @@ class FakeTask(BaseGameTask):
     def detect_with_scroll(self, *args, **kwargs):
         return BaseGameTask.detect_with_scroll(cast(Any, self), *args, **kwargs)
 
-    def scroll_frame(self, *args, **kwargs):
-        return BaseGameTask.scroll_frame(cast(Any, self), *args, **kwargs)
-
     scroll_position_unchanged = staticmethod(BaseGameTask.scroll_position_unchanged)
 
     def _detect_with_scroll(self, *args, **kwargs):

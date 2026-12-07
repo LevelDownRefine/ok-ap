@@ -56,7 +56,8 @@ class HomeHatchTask(BaseGameTask):
             self._scan_band(0.14, 0.43)
             area = self.box_of_screen(0.10, 0.16, 0.78, 0.80)
             before, _ = self.scroll_position_unchanged(area, self.next_frame(), None)
-            after = self.scroll_frame(area, self.SCROLL_STEP, delay=1)
+            self.scroll(*area.center(), self.SCROLL_STEP)
+            after = self.next_frame()
             _, unchanged = self.scroll_position_unchanged(area, after, before, threshold=3)
             if unchanged:
                 self._scan_band(0.43, 0.84)

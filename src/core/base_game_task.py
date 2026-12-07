@@ -494,13 +494,6 @@ class BaseGameTask(RuntimeMixin, UIMixin, MapMixin, FrameworkOverrideMixin, Base
             frame=frame
         )
 
-    def scroll_frame(self, box, scroll_count, delay=0.2):
-        """在指定区域滚动并获取新帧。"""
-        x, y = box.center()
-        self.scroll(x, y, scroll_count)
-        self.sleep(delay)
-        return self.next_frame()
-
     @staticmethod
     def scroll_position_unchanged(box, frame, previous_hash, threshold=1):
         """比较列表区域与上一次滚动位置，并返回当前哈希。"""
@@ -524,7 +517,9 @@ class BaseGameTask(RuntimeMixin, UIMixin, MapMixin, FrameworkOverrideMixin, Base
 
         last_hash = None
         for _ in range(max_scrolls):
-            frame = self.scroll_frame(box, scroll_count, delay)
+            scroll_x, scroll_y = box.center()
+            self.scroll(scroll_x, scroll_y, scroll_count)
+            frame = self.next_frame()
 
             if result := detector.detect(frame):
                 return result

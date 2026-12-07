@@ -31,10 +31,10 @@ class HomeHatchTaskTest(unittest.TestCase):
         HomeHatchTask.run(task)
         self.assertEqual(task._scan_band.call_args_list, [call(0.14, 0.43), call(0.43, 0.84)])
         task.scroll_relative.assert_called_once_with(0.5, 0.55, 100)
-        task.scroll_frame.assert_called_once_with(task.box_of_screen.return_value, -9, delay=1)
+        task.scroll.assert_called_once_with(44, 48, -9)
         self.assertEqual(task.scroll_position_unchanged.call_args_list[1].kwargs, {"threshold": 3})
 
-    def test_scroll_helper_uses_area_center_and_detects_stop(self):
+    def test_scroll_position_detects_stop(self):
         import numpy as np
         from ok.feature.Box import Box
 
@@ -44,9 +44,6 @@ class HomeHatchTaskTest(unittest.TestCase):
         box = Box(10, 20, 60, 40)
         frame = np.zeros((100, 100, 3), dtype=np.uint8)
         task.next_frame.return_value = frame
-        self.assertIs(BaseGameTask.scroll_frame(task, box, -9, delay=1), frame)
-        task.scroll.assert_called_once_with(40, 40, -9)
-        task.sleep.assert_called_once_with(1)
         initial, stopped = BaseGameTask.scroll_position_unchanged(box, frame, None)
         self.assertFalse(stopped)
         _, stopped = BaseGameTask.scroll_position_unchanged(box, frame, initial)
