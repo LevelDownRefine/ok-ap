@@ -29,7 +29,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         third = Box(470, 20, 10, 10)
         task.loop.return_value = ["frame1", "frame2"]
         task.find_feature.side_effect = [[first], [repeated, third]]
-        self.assertEqual(HomeHatchTask._process_row(task, 0.14, 0.43), 2)
+        self.assertEqual(HomeHatchTask._process_rows(task, 0.14, 0.43), 2)
         self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
         self.assertEqual(task.click_box.call_args_list, [call(first, after_sleep=1), call(third, after_sleep=1)])
         self.assertEqual(task._claim_station.call_count, 2)
@@ -43,26 +43,26 @@ class HomeHatchTaskTest(unittest.TestCase):
         second = Box(100, 60, 10, 10)
         task.loop.return_value = ["frame"]
         task.find_feature.return_value = [first, second]
-        self.assertEqual(HomeHatchTask._process_row(task, 0.25, 0.78, rows=2), 2)
+        self.assertEqual(HomeHatchTask._process_rows(task, 0.25, 0.78, rows=2), 2)
         self.assertEqual(task.click_box.call_args_list, [call(first, after_sleep=1), call(second, after_sleep=1)])
 
     def test_bottom_scans_remaining_rows_once(self):
         task = MagicMock()
         task.MAX_SCROLLS = 20
-        task._process_row.return_value = 0
+        task._process_rows.return_value = 0
         task._scroll_to_next_row_at_end.return_value = True
         HomeHatchTask.run(task)
-        self.assertEqual(task._process_row.call_args_list,
-                         [call(0.14, 0.43), call(0.43, 0.72), call(0.25, 0.78, rows=2)])
+        self.assertEqual(task._process_rows.call_args_list,
+                         [call(0.14, 0.72, rows=2), call(0.25, 0.78, rows=2)])
         task._scroll_to_next_row_at_end.assert_called_once_with()
 
     def test_stops_after_four_matches(self):
         task = MagicMock()
         task.MAX_SCROLLS = 20
-        task._process_row.side_effect = [2, 0, 2]
+        task._process_rows.side_effect = [2, 2]
         task._scroll_to_next_row_at_end.return_value = False
         HomeHatchTask.run(task)
-        self.assertEqual(task._process_row.call_count, 3)
+        self.assertEqual(task._process_rows.call_count, 2)
         task._scroll_to_next_row_at_end.assert_called_once_with()
 
     def test_scroll_checks_if_list_stopped(self):

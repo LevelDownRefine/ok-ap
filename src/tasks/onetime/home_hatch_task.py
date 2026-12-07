@@ -37,8 +37,8 @@ class HomeHatchTask(BaseGameTask):
         self.send_key("esc", after_sleep=1)
         self.ui_ensure(page_home_building)
 
-    def _process_row(self, top, bottom, rows=1):
-        """查找并处理指定纵向区域中一行的孵化柱。
+    def _process_rows(self, top, bottom, rows=1):
+        """查找并处理指定纵向区域中的孵化柱。
 
         Args:
             top: 扫描区域上边界占屏幕高度的比例。
@@ -46,7 +46,7 @@ class HomeHatchTask(BaseGameTask):
             rows: 扫描区域覆盖的行数。
 
         Returns:
-            int: 本行识别并处理的孵化柱数量。
+            int: 区域内识别并处理的孵化柱数量。
         """
         area = self.box_of_screen(0.08, top, 0.80, bottom)
         stations = {}
@@ -83,15 +83,12 @@ class HomeHatchTask(BaseGameTask):
         matched = 0
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"孵化领取：检查第 {scroll_index + 1} 屏")
-            matched += self._process_row(0.14, 0.43)
-            if matched >= 4:
-                break
-            matched += self._process_row(0.43, 0.72)
+            matched += self._process_rows(0.14, 0.72, rows=2)
             if matched >= 4:
                 break
             if self._scroll_to_next_row_at_end():
                 self.logger.info("孵化领取：列表已停止，检查最后两行")
-                self._process_row(0.25, 0.78, rows=2)
+                self._process_rows(0.25, 0.78, rows=2)
                 break
         else:
             self.logger.warning(f"孵化领取：达到 {self.MAX_SCROLLS} 次滚动上限")
