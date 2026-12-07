@@ -57,6 +57,7 @@ class HomeHatchTask(BaseGameTask):
             self.click_box(station, after_sleep=1)
             self.logger.info(f"孵化领取：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
             self._claim_station()
+        return len(stations)
 
     def _scroll_to_next_row_at_end(self):
         """向下滚动一行，并判断列表是否已到末尾。
@@ -74,13 +75,17 @@ class HomeHatchTask(BaseGameTask):
         self.ui_ensure(page_home)
         self.wait_click_feature("home_building_manage", time_out=10, raise_if_not_found=True, after_sleep=1)
         self.ui_ensure(page_home_building)
+        matched = 0
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"孵化领取：检查第 {scroll_index + 1} 行")
-            self._process_row(0.14, 0.43)
+            matched += self._process_row(0.14, 0.43)
+            if matched >= 4:
+                break
             if self._scroll_to_next_row_at_end():
                 self.logger.info("孵化领取：列表已停止，检查最后两行")
-                self._process_row(0.25, 0.49)
-                self._process_row(0.54, 0.78)
+                matched += self._process_row(0.25, 0.49)
+                if matched < 4:
+                    self._process_row(0.54, 0.78)
                 break
         else:
             self.logger.warning(f"孵化领取：达到 {self.MAX_SCROLLS} 次滚动上限")
