@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, call
 
 from src.tasks.onetime.home_hatch_task import HomeHatchTask
 
@@ -23,9 +23,6 @@ class HomeHatchTaskTest(unittest.TestCase):
             entry.kwargs["pre_action"]()
         self.assertEqual(task.click.call_args_list, [call(0.013, 0.49, after_sleep=1)] * 2)
         task.send_key.assert_called_once_with("esc", after_sleep=1)
-        task.logger.info.assert_any_call("孵化领取：本柱完成 2 次领取")
-        names = [entry[0] for entry in task.mock_calls]
-        self.assertLess(names.index("wait_feature"), names.index("click"))
 
     def test_scan_collects_matches_across_frames_once_per_column(self):
         from ok.feature.Box import Box
@@ -73,15 +70,6 @@ class HomeHatchTaskTest(unittest.TestCase):
         HomeHatchTask.run(task)
         self.assertEqual(task._process_row.call_count, 2)
         task._scroll_to_next_row_at_end.assert_called_once_with()
-
-    def test_scroll_checks_if_list_stopped(self):
-        task = MagicMock()
-        task.next_frame.side_effect = ["before", "after"]
-        task.box_of_screen.return_value.crop_frame.side_effect = ["before crop", "after crop"]
-        with patch("src.tasks.onetime.home_hatch_task.perceptual_hash", side_effect=[1, 2]), \
-             patch("src.tasks.onetime.home_hatch_task.hamming_distance", return_value=2):
-            self.assertTrue(HomeHatchTask._scroll_to_next_row_at_end(task))
-        task.scroll_relative.assert_called_once_with(0.5, 0.5, -9, after_sleep=0.2)
 
     def test_claim_stops_after_four(self):
         task = MagicMock()

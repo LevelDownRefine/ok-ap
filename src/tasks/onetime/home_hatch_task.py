@@ -34,7 +34,7 @@ class HomeHatchTask(BaseGameTask):
             # 领取点击可能未生效；结果页未出现时重新识别并点击，保证流程稳定。
             self.wait_feature(
                 "home_hatch_result",
-                time_out=45,
+                time_out=10,
                 raise_if_not_found=True,
                 post_action=lambda: self.wait_click_feature(
                     "home_hatch_collect", box=claim_area, time_out=1,
