@@ -15,6 +15,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         self.assertEqual(task.click.call_count, 2)
         self.assertEqual(task.click.call_args_list, [call(task.box_of_screen.return_value, after_sleep=1)] * 2)
         task.send_key.assert_called_once_with("esc", after_sleep=1)
+        task.logger.info.assert_any_call("孵化领取：本柱完成 %d 次领取", 2)
         names = [entry[0] for entry in task.mock_calls]
         self.assertLess(names.index("wait_feature"), names.index("click"))
 
