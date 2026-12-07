@@ -65,6 +65,7 @@ class HomeHatchTask(BaseGameTask):
         """
         area = self.box_of_screen(0.08, top, 0.80, bottom)
         stations = {}
+        # 孵化柱图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
         for frame in self.loop(2, raise_if_time_out=False):
             for station in self.find_feature("home_hatch_station", box=area, frame=frame, threshold=0.8):
                 column = int((station.center()[0] - area.x) * 4 / area.width)
@@ -102,8 +103,9 @@ class HomeHatchTask(BaseGameTask):
                 break
             if self._scroll_to_next_row_at_end():
                 self.logger.info("孵化领取：列表已停止，检查最后两行")
-                self._process_row(0.54, 0.78)
-                self._process_row(0.25, 0.49)
+                matched += self._process_row(0.54, 0.78)
+                if matched < self.MAX_STATIONS:
+                    self._process_row(0.25, 0.49)
                 break
         else:
             self.logger.warning(f"孵化领取：达到 {self.MAX_SCROLLS} 次滚动上限")

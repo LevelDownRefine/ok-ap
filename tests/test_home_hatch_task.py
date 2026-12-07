@@ -53,6 +53,15 @@ class HomeHatchTaskTest(unittest.TestCase):
                          [call(0.14, 0.43), call(0.54, 0.78), call(0.25, 0.49)])
         task._scroll_to_next_row_at_end.assert_called_once_with()
 
+    def test_skips_penultimate_row_when_last_reaches_limit(self):
+        task = MagicMock()
+        task.MAX_SCROLLS = 20
+        task.MAX_STATIONS = 3
+        task._process_row.side_effect = [1, 2]
+        task._scroll_to_next_row_at_end.return_value = True
+        HomeHatchTask.run(task)
+        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.43), call(0.54, 0.78)])
+
     def test_stops_after_three_matches(self):
         task = MagicMock()
         task.MAX_SCROLLS = 20
