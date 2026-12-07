@@ -1,5 +1,7 @@
 """逐行检查家园孵化柱并领取已孵化的奇波。"""
 
+from ok.feature.Box import Box
+
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_home_building, page_main
@@ -18,7 +20,7 @@ class HomeHatchTask(BaseGameTask):
         self.description = "目前仅支持收取"
         self.icon = Icons.Task
 
-    def _claim_station(self):
+    def _claim_station(self) -> None:
         """领取当前孵化柱中已完成的奇波，最多领取四次后返回建筑列表。"""
         claim_area = self.box_of_screen(0.18, 0.49, 0.25, 0.90)
         claimed = 0
@@ -54,7 +56,7 @@ class HomeHatchTask(BaseGameTask):
         self.send_key("esc", after_sleep=1)
         self.ui_ensure(page_home_building)
 
-    def _process_row(self, top, bottom):
+    def _process_row(self, top: float, bottom: float) -> int:
         """查找并处理指定纵向区域中一行的孵化柱。
 
         Args:
@@ -65,7 +67,7 @@ class HomeHatchTask(BaseGameTask):
             int: 区域内识别并处理的孵化柱数量。
         """
         area = self.box_of_screen(0.08, top, 0.80, bottom)
-        stations = {}
+        stations: dict[int, Box] = {}
         # 孵化柱图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
         for frame in self.loop(2, raise_if_time_out=False):
             for station in self.find_feature(FeatureList.home_hatch_station, box=area, frame=frame, threshold=0.8):
@@ -86,7 +88,7 @@ class HomeHatchTask(BaseGameTask):
             self._claim_station()
         return len(stations)
 
-    def _scroll_to_next_row_at_end(self):
+    def _scroll_to_next_row_at_end(self) -> bool:
         """向下滚动一行，并判断列表是否已到末尾。
 
         Returns:
@@ -98,7 +100,7 @@ class HomeHatchTask(BaseGameTask):
         after = perceptual_hash(area.crop_frame(self.next_frame()))
         return hamming_distance(before, after) <= 3
 
-    def run(self):
+    def run(self) -> None:
         self.ui_ensure(page_home)
         self.wait_click_feature(FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=1)
         self.ui_ensure(page_home_building)
