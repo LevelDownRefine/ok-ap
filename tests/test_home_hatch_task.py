@@ -11,8 +11,16 @@ class HomeHatchTaskTest(unittest.TestCase):
         task.wait_click_feature.side_effect = [True, True, False]
         HomeHatchTask._claim_station(task)
         self.assertEqual(task.wait_click_feature.call_count, 3)
-        self.assertEqual(task.wait_feature.call_count, 2)
-        self.assertEqual(task.click.call_count, 2)
+        self.assertEqual(task.wait_feature.call_count, 4)
+        result_waits = task.wait_feature.call_args_list[::2]
+        task.wait_click_feature.side_effect = None
+        result_waits[0].kwargs["pre_action"]()
+        task.wait_click_feature.assert_called_with("home_hatch_collect", box=task.box_of_screen.return_value,
+                                                  time_out=1, raise_if_not_found=False, after_sleep=1)
+        close_waits = task.wait_feature.call_args_list[1::2]
+        self.assertTrue(all(entry.args[0] == "tutorial_close" for entry in close_waits))
+        for entry in close_waits:
+            entry.kwargs["pre_action"]()
         self.assertEqual(task.click.call_args_list, [call(0.013, 0.49, after_sleep=1)] * 2)
         task.send_key.assert_called_once_with("esc", after_sleep=1)
         task.logger.info.assert_any_call("孵化领取：本柱完成 2 次领取")
@@ -68,7 +76,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task.wait_click_feature.return_value = True
         HomeHatchTask._claim_station(task)
         self.assertEqual(task.wait_click_feature.call_count, 4)
-        self.assertEqual(task.wait_feature.call_count, 4)
+        self.assertEqual(task.wait_feature.call_count, 8)
 
 
 if __name__ == "__main__":

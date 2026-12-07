@@ -30,8 +30,22 @@ class HomeHatchTask(BaseGameTask):
             ):
                 break
             self.logger.info(f"孵化领取：已点击第 {claimed + 1} 次领取，等待结果")
-            self.wait_feature("home_hatch_result", time_out=45, raise_if_not_found=True)
-            self.click(0.013, 0.49, after_sleep=1)
+            self.wait_feature(
+                "home_hatch_result",
+                time_out=45,
+                raise_if_not_found=True,
+                pre_action=lambda: self.wait_click_feature(
+                    "home_hatch_collect", box=claim_area, time_out=1,
+                    raise_if_not_found=False, after_sleep=1,
+                ),
+            )
+            self.wait_feature(
+                "tutorial_close",
+                box=self.box_of_screen(0.63, 0.79, 0.69, 0.89),
+                time_out=10,
+                raise_if_not_found=True,
+                pre_action=lambda: self.click(0.013, 0.49, after_sleep=1),
+            )
             claimed += 1
         self.logger.info(f"孵化领取：本柱完成 {claimed} 次领取")
         self.send_key("esc", after_sleep=1)
