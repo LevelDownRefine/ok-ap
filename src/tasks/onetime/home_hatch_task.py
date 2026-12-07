@@ -37,8 +37,8 @@ class HomeHatchTask(BaseGameTask):
         self.send_key("esc", after_sleep=1)
         self.ui_ensure(page_home_building)
 
-    def _scan_band(self, top, bottom):
-        """查找并处理指定纵向区域内的孵化柱。
+    def _process_row(self, top, bottom):
+        """查找并处理指定纵向区域中一行的孵化柱。
 
         Args:
             top: 扫描区域上边界占屏幕高度的比例。
@@ -59,21 +59,29 @@ class HomeHatchTask(BaseGameTask):
                 self.logger.info(f"孵化领取：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
                 self._claim_station()
 
+    def _scroll_to_next_row_at_end(self):
+        """向下滚动一行，并判断列表是否已到末尾。
+
+        Returns:
+            bool: 滚动前后的列表画面近似不变时返回 True。
+        """
+        area = self.box_of_screen(0.0880, 0.1213, 0.7995, 0.8694)
+        before = perceptual_hash(area.crop_frame(self.next_frame()))
+        self.scroll_relative(0.5, 0.5, -9, after_sleep=0.2)
+        after = perceptual_hash(area.crop_frame(self.next_frame()))
+        return hamming_distance(before, after) <= 3
+
     def run(self):
         self.ui_ensure(page_home)
         self.wait_click_feature("home_building_manage", time_out=10, raise_if_not_found=True, after_sleep=1)
         self.ui_ensure(page_home_building)
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"孵化领取：检查第 {scroll_index + 1} 行")
-            self._scan_band(0.14, 0.43)
-            area = self.box_of_screen(0.0880, 0.1213, 0.7995, 0.8694)
-            before = perceptual_hash(area.crop_frame(self.next_frame()))
-            self.scroll_relative(0.5, 0.5, -9, after_sleep=0.2)
-            after = self.next_frame()
-            after_hash = perceptual_hash(area.crop_frame(after))
-            if hamming_distance(before, after_hash) <= 3:
-                self.logger.info("孵化领取：列表已停止，检查剩余区域")
-                self._scan_band(0.43, 0.84)
+            self._process_row(0.14, 0.43)
+            if self._scroll_to_next_row_at_end():
+                self.logger.info("孵化领取：列表已停止，检查最后两行")
+                self._process_row(0.25, 0.49)
+                self._process_row(0.54, 0.78)
                 break
         else:
             self.logger.warning(f"孵化领取：达到 {self.MAX_SCROLLS} 次滚动上限")

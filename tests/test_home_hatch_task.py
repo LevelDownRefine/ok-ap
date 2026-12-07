@@ -23,7 +23,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task = MagicMock()
         task.box_of_screen.side_effect = ["col1", "col2", "col3", "col4"]
         task.wait_feature.side_effect = ["station1", None, "station3", None]
-        HomeHatchTask._scan_band(task, 0.14, 0.43)
+        HomeHatchTask._process_row(task, 0.14, 0.43)
         self.assertEqual(task.box_of_screen.call_count, 4)
         self.assertEqual([c.kwargs["box"] for c in task.wait_feature.call_args_list],
                          ["col1", "col2", "col3", "col4"])
@@ -32,17 +32,21 @@ class HomeHatchTaskTest(unittest.TestCase):
         self.assertEqual(task._claim_station.call_count, 2)
 
     def test_bottom_scans_remaining_rows_once(self):
-        import numpy as np
-
         task = MagicMock()
         task.MAX_SCROLLS = 20
-        from ok.feature.Box import Box
+        task._scroll_to_next_row_at_end.return_value = True
+        HomeHatchTask.run(task)
+        self.assertEqual(task._process_row.call_args_list,
+                         [call(0.14, 0.43), call(0.25, 0.49), call(0.54, 0.78)])
+        task._scroll_to_next_row_at_end.assert_called_once_with()
 
-        task.box_of_screen.return_value = Box(10, 16, 68, 64)
-        task.next_frame.return_value = np.zeros((100, 100, 3), dtype=np.uint8)
-        with patch("src.tasks.onetime.home_hatch_task.hamming_distance", return_value=2):
-            HomeHatchTask.run(task)
-        self.assertEqual(task._scan_band.call_args_list, [call(0.14, 0.43), call(0.43, 0.84)])
+    def test_scroll_checks_if_list_stopped(self):
+        task = MagicMock()
+        task.next_frame.side_effect = ["before", "after"]
+        task.box_of_screen.return_value.crop_frame.side_effect = ["before crop", "after crop"]
+        with patch("src.tasks.onetime.home_hatch_task.perceptual_hash", side_effect=[1, 2]), \
+             patch("src.tasks.onetime.home_hatch_task.hamming_distance", return_value=2):
+            self.assertTrue(HomeHatchTask._scroll_to_next_row_at_end(task))
         task.scroll_relative.assert_called_once_with(0.5, 0.5, -9, after_sleep=0.2)
 
     def test_claim_stops_after_four(self):
