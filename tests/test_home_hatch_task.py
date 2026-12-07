@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import MagicMock, call
+from unittest.mock import MagicMock, call, patch
 
 from src.tasks.onetime.home_hatch_task import HomeHatchTask
 
@@ -23,8 +23,12 @@ class HomeHatchTaskTest(unittest.TestCase):
         task = MagicMock()
         task.MAX_SCROLLS = 20
         task.SCROLL_STEP = -9
+        from ok.feature.Box import Box
+
+        task.box_of_screen.return_value = Box(10, 16, 68, 64)
         task.next_frame.return_value = np.zeros((100, 100, 3), dtype=np.uint8)
-        HomeHatchTask.run(task)
+        with patch("src.tasks.onetime.home_hatch_task.hamming_distance", return_value=2):
+            HomeHatchTask.run(task)
         self.assertEqual(task._scan_band.call_args_list, [call(0.14, 0.43), call(0.43, 0.84)])
         self.assertEqual(task.scroll_relative.call_args_list, [call(0.5, 0.55, 100), call(0.5, 0.55, -9)])
 

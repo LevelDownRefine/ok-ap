@@ -1,12 +1,11 @@
 """逐行检查家园孵化柱并领取已孵化的奇波。"""
 
-import cv2
-import numpy as np
 from ok.feature.Box import Box
 
 from src.core.base_game_task import BaseGameTask
 from src.data.page import page_home, page_home_building, page_main
 from src.icons import Icons
+from src.image.stability import hamming_distance, perceptual_hash
 
 
 class HomeHatchTask(BaseGameTask):
@@ -56,18 +55,12 @@ class HomeHatchTask(BaseGameTask):
         self.sleep(1)
         for _ in range(self.MAX_SCROLLS):
             self._scan_band(0.14, 0.43)
-            before = self.next_frame()
+            area = self.box_of_screen(0.10, 0.16, 0.78, 0.80)
+            before = perceptual_hash(area.crop_frame(self.next_frame()))
             self.scroll_relative(0.5, 0.55, self.SCROLL_STEP)
             self.sleep(1)
-            after = self.next_frame()
-            h, w = before.shape[:2]
-            previous = cv2.cvtColor(
-                before[int(h * 0.16) : int(h * 0.80), int(w * 0.10) : int(w * 0.78)], cv2.COLOR_BGR2GRAY
-            )
-            current = cv2.cvtColor(
-                after[int(h * 0.16) : int(h * 0.80), int(w * 0.10) : int(w * 0.78)], cv2.COLOR_BGR2GRAY
-            )
-            if float(np.mean(cv2.absdiff(previous, current))) < 3:
+            after = perceptual_hash(area.crop_frame(self.next_frame()))
+            if hamming_distance(before, after) <= 3:
                 self._scan_band(0.43, 0.84)
                 break
         self.ui_ensure(page_main)
