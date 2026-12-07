@@ -494,13 +494,6 @@ class BaseGameTask(RuntimeMixin, UIMixin, MapMixin, FrameworkOverrideMixin, Base
             frame=frame
         )
 
-    @staticmethod
-    def scroll_position_unchanged(box, frame, previous_hash, threshold=1):
-        """比较列表区域与上一次滚动位置，并返回当前哈希。"""
-        current_hash = perceptual_hash(box.crop_frame(frame))
-        unchanged = previous_hash is not None and hamming_distance(previous_hash, current_hash) <= threshold
-        return current_hash, unchanged
-
     def _detect_with_scroll(
         self,
         detector,
@@ -515,18 +508,20 @@ class BaseGameTask(RuntimeMixin, UIMixin, MapMixin, FrameworkOverrideMixin, Base
         if result := detector.detect(frame):
             return result
 
+        scroll_x, scroll_y = box.center()
+
         last_hash = None
         for _ in range(max_scrolls):
-            scroll_x, scroll_y = box.center()
-            self.scroll(scroll_x, scroll_y, scroll_count)
+            self.scroll(scroll_x, scroll_y, scroll_count, after_sleep=delay)
             frame = self.next_frame()
 
             if result := detector.detect(frame):
                 return result
 
-            last_hash, unchanged = self.scroll_position_unchanged(box, frame, last_hash)
-            if unchanged:
+            current_hash = perceptual_hash(box.crop_frame(frame))
+            if last_hash is not None and hamming_distance(last_hash, current_hash) <= 1:
                 raise CannotFindException('Cannot find with scroll.')
+            last_hash = current_hash
 
         raise CannotFindException('Cannot find with scroll.')
 
@@ -546,8 +541,7 @@ class BaseGameTask(RuntimeMixin, UIMixin, MapMixin, FrameworkOverrideMixin, Base
                 return self._detect_with_scroll(detector, box, scroll_count, max_scrolls, delay)
             except CannotFindException:
                 scroll_x, scroll_y = box.center()
-                self.scroll(scroll_x, scroll_y, -scroll_count * max_scrolls)
-                self.sleep(delay)
+                self.scroll(scroll_x, scroll_y, -scroll_count * max_scrolls, after_sleep=delay)
         if raise_if_not_found:
             raise CannotFindException('Cannot find with scroll.')
 

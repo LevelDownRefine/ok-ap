@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import MagicMock, call
+from unittest.mock import MagicMock, call, patch
 
 from src.tasks.onetime.home_hatch_task import HomeHatchTask
 
@@ -27,27 +27,11 @@ class HomeHatchTaskTest(unittest.TestCase):
 
         task.box_of_screen.return_value = Box(10, 16, 68, 64)
         task.next_frame.return_value = np.zeros((100, 100, 3), dtype=np.uint8)
-        task.scroll_position_unchanged.side_effect = [(123, False), (125, True)]
-        HomeHatchTask.run(task)
+        with patch("src.tasks.onetime.home_hatch_task.hamming_distance", return_value=2):
+            HomeHatchTask.run(task)
         self.assertEqual(task._scan_band.call_args_list, [call(0.14, 0.43), call(0.43, 0.84)])
-        task.scroll_relative.assert_called_once_with(0.5, 0.55, 100)
+        task.scroll_relative.assert_called_once_with(0.5, 0.55, 100, after_sleep=1)
         task.scroll.assert_called_once_with(44, 48, -9)
-        self.assertEqual(task.scroll_position_unchanged.call_args_list[1].kwargs, {"threshold": 3})
-
-    def test_scroll_position_detects_stop(self):
-        import numpy as np
-        from ok.feature.Box import Box
-
-        from src.core.base_game_task import BaseGameTask
-
-        task = MagicMock()
-        box = Box(10, 20, 60, 40)
-        frame = np.zeros((100, 100, 3), dtype=np.uint8)
-        task.next_frame.return_value = frame
-        initial, stopped = BaseGameTask.scroll_position_unchanged(box, frame, None)
-        self.assertFalse(stopped)
-        _, stopped = BaseGameTask.scroll_position_unchanged(box, frame, initial)
-        self.assertTrue(stopped)
 
     def test_claim_stops_after_four(self):
         task = MagicMock()

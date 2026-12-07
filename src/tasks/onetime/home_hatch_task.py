@@ -5,6 +5,7 @@ from ok.feature.Box import Box
 from src.core.base_game_task import BaseGameTask
 from src.data.page import page_home, page_home_building, page_main
 from src.icons import Icons
+from src.image.stability import hamming_distance, perceptual_hash
 
 
 class HomeHatchTask(BaseGameTask):
@@ -50,16 +51,15 @@ class HomeHatchTask(BaseGameTask):
         self.ui_ensure(page_home)
         self.wait_click_feature("home_building_manage", time_out=10, raise_if_not_found=True, after_sleep=1)
         self.ui_ensure(page_home_building)
-        self.scroll_relative(0.5, 0.55, 100)
-        self.sleep(1)
+        self.scroll_relative(0.5, 0.55, 100, after_sleep=1)
         for _ in range(self.MAX_SCROLLS):
             self._scan_band(0.14, 0.43)
             area = self.box_of_screen(0.10, 0.16, 0.78, 0.80)
-            before, _ = self.scroll_position_unchanged(area, self.next_frame(), None)
+            before = perceptual_hash(area.crop_frame(self.next_frame()))
             self.scroll(*area.center(), self.SCROLL_STEP)
             after = self.next_frame()
-            _, unchanged = self.scroll_position_unchanged(area, after, before, threshold=3)
-            if unchanged:
+            after_hash = perceptual_hash(area.crop_frame(after))
+            if hamming_distance(before, after_hash) <= 3:
                 self._scan_band(0.43, 0.84)
                 break
         self.ui_ensure(page_main)

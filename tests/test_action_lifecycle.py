@@ -59,13 +59,13 @@ class FakeTask(BaseGameTask):
     def detect_with_scroll(self, *args, **kwargs):
         return BaseGameTask.detect_with_scroll(cast(Any, self), *args, **kwargs)
 
-    scroll_position_unchanged = staticmethod(BaseGameTask.scroll_position_unchanged)
-
     def _detect_with_scroll(self, *args, **kwargs):
         return BaseGameTask._detect_with_scroll(cast(Any, self), *args, **kwargs)
 
-    def scroll(self, x, y, count):
+    def scroll(self, x, y, count, after_sleep=0):
         self.calls.append(("scroll", (x, y, count)))
+        if after_sleep:
+            self.sleep(after_sleep)
 
     def next_frame(self):
         if not self.frames:
@@ -787,6 +787,31 @@ class TestWaitActionResult(unittest.TestCase):
         with self.assertRaises(TypeError) as ctx:
             self.task.wait_action_result(action=bad_action)
         self.assertIn("unsupported operand type", str(ctx.exception))
+
+
+class TestScrollDelay(unittest.TestCase):
+    def test_scroll_waits_after_operation(self):
+        from unittest.mock import patch
+
+        calls = []
+
+        class MockBaseTask:
+            def scroll(self, x, y, count):
+                calls.append(("scroll", x, y, count))
+
+        class Task(FrameworkOverrideMixin, MockBaseTask):
+            def get_game_hwnd(self):
+                return 1
+
+            def sleep(self, seconds):
+                calls.append(("sleep", seconds))
+
+        def run_at_window(_hwnd, func, _x, _y, _wait, *args):
+            func(*args)
+
+        with patch("src.core.base_mixin.framework_override_mixin.run_at_window_pos", side_effect=run_at_window):
+            Task().scroll(10, 20, -3, after_sleep=0.42)
+        self.assertEqual(calls, [("scroll", 10, 20, -3), ("sleep", 0.42)])
 
 
 class TestFrameworkOverrideClick(unittest.TestCase):
