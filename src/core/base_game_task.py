@@ -20,7 +20,7 @@ from src.data.page import PageNotFoundError, page_main
 from src.image.button_detector import ButtonThresholds
 from src.image.frame_processes import make_hsv_isolator
 from src.image.hsv_config import HSVRange
-from src.image.stability import hashes_similar, perceptual_hash
+from src.image.stability import hamming_distance, perceptual_hash
 from src.interaction.screen_position import ScreenPosition
 
 # 剧情梗概页右侧「跳过剧情 / ストーリーをスキップ」完整按钮区域（1920x1080: 1083,770 -> 1513,826）。
@@ -519,7 +519,7 @@ class BaseGameTask(RuntimeMixin, UIMixin, MapMixin, FrameworkOverrideMixin, Base
                 return result
 
             current_hash = perceptual_hash(box.crop_frame(frame))
-            if last_hash is not None and hashes_similar(last_hash, current_hash):
+            if last_hash is not None and hamming_distance(last_hash, current_hash) <= 1:
                 raise CannotFindException('Cannot find with scroll.')
             last_hash = current_hash
 

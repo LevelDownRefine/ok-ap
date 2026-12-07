@@ -62,16 +62,6 @@ def hamming_distance(h1: int, h2: int) -> int:
     return (h1 ^ h2).bit_count()
 
 
-def hashes_similar(previous: int, current: int, threshold: int = 1) -> bool:
-    """判断两帧的感知哈希是否在允许差异内。
-
-    Args:
-        previous: 前一帧的感知哈希。
-        current: 当前帧的感知哈希。
-        threshold: 允许不同的最大位数。
-    """
-    return hamming_distance(previous, current) <= threshold
-
 
 def _gaussian_blur(img: np.ndarray, sigma: float) -> np.ndarray:
     ksize = int(2 * round(3 * sigma) + 1)

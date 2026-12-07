@@ -3,7 +3,7 @@
 from src.core.base_game_task import BaseGameTask
 from src.data.page import page_home, page_home_building, page_main
 from src.icons import Icons
-from src.image.stability import hashes_similar, perceptual_hash
+from src.image.stability import hamming_distance, perceptual_hash
 
 
 class HomeHatchTask(BaseGameTask):
@@ -71,7 +71,7 @@ class HomeHatchTask(BaseGameTask):
             self.scroll_relative(0.5, 0.5, -9, after_sleep=0.2)
             after = self.next_frame()
             after_hash = perceptual_hash(area.crop_frame(after))
-            if hashes_similar(before, after_hash, threshold=3):
+            if hamming_distance(before, after_hash) <= 3:
                 self.logger.info("孵化领取：列表已停止，检查剩余区域")
                 self._scan_band(0.43, 0.84)
                 break
