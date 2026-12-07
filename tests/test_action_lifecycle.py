@@ -54,7 +54,7 @@ class FakeTask(BaseGameTask):
 
     # ── 框架交互 stub ──
 
-    def loop(self, time_out: float = 10.0, yield_frame: bool = True, raise_if_time_out: Any = True):
+    def loop(self, time_out: float = 10.0, yield_frame: bool = True, raise_if_time_out: bool | Exception | type[Exception] = True):
         return BaseGameTask.loop(cast(Any, self), time_out, yield_frame, raise_if_time_out)
 
     def detect_with_scroll(self, *args, **kwargs):
