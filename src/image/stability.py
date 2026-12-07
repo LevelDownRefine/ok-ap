@@ -62,7 +62,6 @@ def hamming_distance(h1: int, h2: int) -> int:
     return (h1 ^ h2).bit_count()
 
 
-
 def _gaussian_blur(img: np.ndarray, sigma: float) -> np.ndarray:
     ksize = int(2 * round(3 * sigma) + 1)
     return cv2.GaussianBlur(img, (ksize, ksize), sigmaX=sigma, borderType=cv2.BORDER_REPLICATE)
