@@ -1,11 +1,9 @@
 """逐行检查家园孵化柱并领取已孵化的奇波。"""
 
-from ok.feature.Box import Box
-
 from src.core.base_game_task import BaseGameTask
 from src.data.page import page_home, page_home_building, page_main
 from src.icons import Icons
-from src.image.stability import hamming_distance, perceptual_hash
+from src.image.stability import hashes_similar, perceptual_hash
 
 
 class HomeHatchTask(BaseGameTask):
@@ -46,19 +44,20 @@ class HomeHatchTask(BaseGameTask):
             top: 扫描区域上边界占屏幕高度的比例。
             bottom: 扫描区域下边界占屏幕高度的比例。
         """
-        area = self.box_of_screen(0.08, top, 0.80, bottom)
-        frame = self.next_frame()
-        stations = self.find_feature("home_hatch_station", box=area, frame=frame, threshold=0.8)
-        self.logger.info(f"孵化领取：扫描区 {top:.2f}–{bottom:.2f} 找到 {len(stations)} 个柱子")
-        for station in sorted(stations, key=lambda item: (item.y, item.x)):
-            target = Box(max(0, station.x - 8), max(0, station.y - 8), station.width + 16, station.height + 16)
-            if self.wait_click_feature(
-                "home_hatch_station", box=target, time_out=2, raise_if_not_found=False, after_sleep=1
-            ):
-                self.logger.info(f"孵化领取：进入柱子，位置 ({station.x}, {station.y})")
+        for column in range(4):
+            left = 0.08 + column * 0.18
+            area = self.box_of_screen(left, top, left + 0.18, bottom)
+            station = self.wait_feature(
+                "home_hatch_station",
+                box=area,
+                threshold=0.8,
+                time_out=2,
+                raise_if_not_found=False,
+            )
+            if station:
+                self.click_box(station, after_sleep=1)
+                self.logger.info(f"孵化领取：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
                 self._claim_station()
-            else:
-                self.logger.warning(f"孵化领取：柱子位置 ({station.x}, {station.y}) 未能点击")
 
     def run(self):
         self.ui_ensure(page_home)
@@ -72,9 +71,7 @@ class HomeHatchTask(BaseGameTask):
             self.scroll_relative(0.5, 0.5, -9, after_sleep=0.2)
             after = self.next_frame()
             after_hash = perceptual_hash(area.crop_frame(after))
-            distance = hamming_distance(before, after_hash)
-            self.logger.info(f"孵化领取：第 {scroll_index + 1} 次滚动，画面差异 {distance}")
-            if distance <= 3:
+            if hashes_similar(before, after_hash, threshold=3):
                 self.logger.info("孵化领取：列表已停止，检查剩余区域")
                 self._scan_band(0.43, 0.84)
                 break

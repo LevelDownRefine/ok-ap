@@ -19,6 +19,18 @@ class HomeHatchTaskTest(unittest.TestCase):
         names = [entry[0] for entry in task.mock_calls]
         self.assertLess(names.index("wait_feature"), names.index("click"))
 
+    def test_scan_checks_each_column_and_claims_each_match(self):
+        task = MagicMock()
+        task.box_of_screen.side_effect = ["col1", "col2", "col3", "col4"]
+        task.wait_feature.side_effect = ["station1", None, "station3", None]
+        HomeHatchTask._scan_band(task, 0.14, 0.43)
+        self.assertEqual(task.box_of_screen.call_count, 4)
+        self.assertEqual([c.kwargs["box"] for c in task.wait_feature.call_args_list],
+                         ["col1", "col2", "col3", "col4"])
+        self.assertTrue(all("frame" not in c.kwargs for c in task.wait_feature.call_args_list))
+        self.assertEqual(task.click_box.call_args_list, [call("station1", after_sleep=1), call("station3", after_sleep=1)])
+        self.assertEqual(task._claim_station.call_count, 2)
+
     def test_bottom_scans_remaining_rows_once(self):
         import numpy as np
 
@@ -28,7 +40,7 @@ class HomeHatchTaskTest(unittest.TestCase):
 
         task.box_of_screen.return_value = Box(10, 16, 68, 64)
         task.next_frame.return_value = np.zeros((100, 100, 3), dtype=np.uint8)
-        with patch("src.tasks.onetime.home_hatch_task.hamming_distance", return_value=2):
+        with patch("src.tasks.onetime.home_hatch_task.hashes_similar", return_value=True):
             HomeHatchTask.run(task)
         self.assertEqual(task._scan_band.call_args_list, [call(0.14, 0.43), call(0.43, 0.84)])
         task.scroll_relative.assert_called_once_with(0.5, 0.5, -9, after_sleep=0.2)
