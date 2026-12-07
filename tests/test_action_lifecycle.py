@@ -803,8 +803,8 @@ class TestScrollDelay(unittest.TestCase):
             def get_game_hwnd(self):
                 return 1
 
-            def sleep(self, seconds):
-                calls.append(("sleep", seconds))
+            def sleep(self, timeout):
+                calls.append(("sleep", timeout))
 
         def run_at_window(_hwnd, func, _x, _y, _wait, *args):
             func(*args)
