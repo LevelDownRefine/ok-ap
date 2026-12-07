@@ -9,6 +9,7 @@
 """
 
 import unittest
+from typing import Any, cast
 
 from ok import Box
 
