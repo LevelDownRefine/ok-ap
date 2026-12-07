@@ -494,6 +494,20 @@ class BaseGameTask(RuntimeMixin, UIMixin, MapMixin, FrameworkOverrideMixin, Base
             frame=frame
         )
 
+    def scroll_frame(self, box, scroll_count, delay=0.2):
+        """在指定区域滚动并获取新帧。"""
+        x, y = box.center()
+        self.scroll(x, y, scroll_count)
+        self.sleep(delay)
+        return self.next_frame()
+
+    @staticmethod
+    def scroll_position_unchanged(box, frame, previous_hash, threshold=1):
+        """比较列表区域与上一次滚动位置，并返回当前哈希。"""
+        current_hash = perceptual_hash(box.crop_frame(frame))
+        unchanged = previous_hash is not None and hamming_distance(previous_hash, current_hash) <= threshold
+        return current_hash, unchanged
+
     def _detect_with_scroll(
         self,
         detector,
@@ -508,21 +522,16 @@ class BaseGameTask(RuntimeMixin, UIMixin, MapMixin, FrameworkOverrideMixin, Base
         if result := detector.detect(frame):
             return result
 
-        scroll_x, scroll_y = box.center()
-
         last_hash = None
         for _ in range(max_scrolls):
-            self.scroll(scroll_x, scroll_y, scroll_count)
-            self.sleep(delay)
-            frame = self.next_frame()
+            frame = self.scroll_frame(box, scroll_count, delay)
 
             if result := detector.detect(frame):
                 return result
 
-            current_hash = perceptual_hash(box.crop_frame(frame))
-            if last_hash is not None and hamming_distance(last_hash, current_hash) <= 1:
+            last_hash, unchanged = self.scroll_position_unchanged(box, frame, last_hash)
+            if unchanged:
                 raise CannotFindException('Cannot find with scroll.')
-            last_hash = current_hash
 
         raise CannotFindException('Cannot find with scroll.')
 

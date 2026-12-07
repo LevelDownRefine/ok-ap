@@ -5,7 +5,6 @@ from ok.feature.Box import Box
 from src.core.base_game_task import BaseGameTask
 from src.data.page import page_home, page_home_building, page_main
 from src.icons import Icons
-from src.image.stability import hamming_distance, perceptual_hash
 
 
 class HomeHatchTask(BaseGameTask):
@@ -56,11 +55,10 @@ class HomeHatchTask(BaseGameTask):
         for _ in range(self.MAX_SCROLLS):
             self._scan_band(0.14, 0.43)
             area = self.box_of_screen(0.10, 0.16, 0.78, 0.80)
-            before = perceptual_hash(area.crop_frame(self.next_frame()))
-            self.scroll_relative(0.5, 0.55, self.SCROLL_STEP)
-            self.sleep(1)
-            after = perceptual_hash(area.crop_frame(self.next_frame()))
-            if hamming_distance(before, after) <= 3:
+            before, _ = self.scroll_position_unchanged(area, self.next_frame(), None)
+            after = self.scroll_frame(area, self.SCROLL_STEP, delay=1)
+            _, unchanged = self.scroll_position_unchanged(area, after, before, threshold=3)
+            if unchanged:
                 self._scan_band(0.43, 0.84)
                 break
         self.ui_ensure(page_main)

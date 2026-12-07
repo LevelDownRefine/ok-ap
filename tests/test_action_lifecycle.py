@@ -53,6 +53,20 @@ class FakeTask(BaseGameTask):
 
     # ── 框架交互 stub ──
 
+    def loop(self, time_out: float = 10.0, yield_frame: bool = True, raise_if_time_out: Any = True):
+        return BaseGameTask.loop(cast(Any, self), time_out, yield_frame, raise_if_time_out)
+
+    def detect_with_scroll(self, *args, **kwargs):
+        return BaseGameTask.detect_with_scroll(cast(Any, self), *args, **kwargs)
+
+    def scroll_frame(self, *args, **kwargs):
+        return BaseGameTask.scroll_frame(cast(Any, self), *args, **kwargs)
+
+    scroll_position_unchanged = staticmethod(BaseGameTask.scroll_position_unchanged)
+
+    def _detect_with_scroll(self, *args, **kwargs):
+        return BaseGameTask._detect_with_scroll(cast(Any, self), *args, **kwargs)
+
     def scroll(self, x, y, count):
         self.calls.append(("scroll", (x, y, count)))
 
