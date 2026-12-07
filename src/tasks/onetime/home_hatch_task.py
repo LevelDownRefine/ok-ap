@@ -30,11 +30,12 @@ class HomeHatchTask(BaseGameTask):
             ):
                 break
             self.logger.info(f"孵化领取：已点击第 {claimed + 1} 次领取，等待结果")
+            # 领取点击可能未生效；结果页未出现时重新识别并点击，保证流程稳定。
             self.wait_feature(
                 "home_hatch_result",
                 time_out=45,
                 raise_if_not_found=True,
-                pre_action=lambda: self.wait_click_feature(
+                post_action=lambda: self.wait_click_feature(
                     "home_hatch_collect", box=claim_area, time_out=1,
                     raise_if_not_found=False, after_sleep=1,
                 ),

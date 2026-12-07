@@ -14,7 +14,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         self.assertEqual(task.wait_feature.call_count, 4)
         result_waits = task.wait_feature.call_args_list[::2]
         task.wait_click_feature.side_effect = None
-        result_waits[0].kwargs["pre_action"]()
+        result_waits[0].kwargs["post_action"]()
         task.wait_click_feature.assert_called_with("home_hatch_collect", box=task.box_of_screen.return_value,
                                                   time_out=1, raise_if_not_found=False, after_sleep=1)
         close_waits = task.wait_feature.call_args_list[1::2]
