@@ -1,6 +1,7 @@
 """逐行检查家园孵化柱并领取已孵化的奇波。"""
 
 from src.core.base_game_task import BaseGameTask
+from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_home_building, page_main
 from src.icons import Icons
 from src.image.stability import hamming_distance, perceptual_hash
@@ -23,7 +24,7 @@ class HomeHatchTask(BaseGameTask):
         claimed = 0
         for _ in range(self.MAX_CLAIMS):
             if not self.wait_click_feature(
-                "home_hatch_collect",
+                FeatureList.home_hatch_collect,
                 box=claim_area,
                 time_out=2,
                 raise_if_not_found=False,
@@ -33,16 +34,16 @@ class HomeHatchTask(BaseGameTask):
             self.logger.info(f"孵化领取：已点击第 {claimed + 1} 次领取，等待结果")
             # 领取点击可能未生效；结果页未出现时重新识别并点击，保证流程稳定。
             self.wait_feature(
-                "home_hatch_result",
+                FeatureList.home_hatch_result,
                 time_out=10,
                 raise_if_not_found=True,
                 post_action=lambda: self.wait_click_feature(
-                    "home_hatch_collect", box=claim_area, time_out=1,
+                    FeatureList.home_hatch_collect, box=claim_area, time_out=1,
                     raise_if_not_found=False, after_sleep=1,
                 ),
             )
             self.wait_feature(
-                "tutorial_close",
+                FeatureList.tutorial_close,
                 box=self.box_of_screen(0.63, 0.79, 0.69, 0.89),
                 time_out=10,
                 raise_if_not_found=True,
@@ -67,7 +68,7 @@ class HomeHatchTask(BaseGameTask):
         stations = {}
         # 孵化柱图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
         for frame in self.loop(2, raise_if_time_out=False):
-            for station in self.find_feature("home_hatch_station", box=area, frame=frame, threshold=0.8):
+            for station in self.find_feature(FeatureList.home_hatch_station, box=area, frame=frame, threshold=0.8):
                 column = int((station.center()[0] - area.x) * 4 / area.width)
                 if 0 <= column < 4 and column not in stations:
                     stations[column] = station
@@ -75,7 +76,7 @@ class HomeHatchTask(BaseGameTask):
                 break
         for column, station in sorted(stations.items()):
             self.wait_feature(
-                "tutorial_close",
+                FeatureList.tutorial_close,
                 box=self.box_of_screen(0.63, 0.79, 0.69, 0.89),
                 time_out=10,
                 raise_if_not_found=True,
@@ -99,7 +100,7 @@ class HomeHatchTask(BaseGameTask):
 
     def run(self):
         self.ui_ensure(page_home)
-        self.wait_click_feature("home_building_manage", time_out=10, raise_if_not_found=True, after_sleep=1)
+        self.wait_click_feature(FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=1)
         self.ui_ensure(page_home_building)
         matched = 0
         for scroll_index in range(self.MAX_SCROLLS):
