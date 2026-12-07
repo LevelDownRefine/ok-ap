@@ -10,7 +10,7 @@ from src.image.stability import hamming_distance, perceptual_hash
 
 
 class HomeHatchTask(BaseGameTask):
-    MAX_SCROLLS = 20
+    MAX_SCROLLS = 10
     MAX_CLAIMS = 4
     MAX_STATIONS = 3
 
@@ -42,7 +42,7 @@ class HomeHatchTask(BaseGameTask):
                 raise_if_not_found=True,
                 post_action=lambda: self.wait_click_feature(
                     FeatureList.home_hatch_collect, box=claim_area, time_out=1,
-                    raise_if_not_found=False, after_sleep=1,
+                    raise_if_not_found=False,
                 ),
             )
             self.wait_feature(

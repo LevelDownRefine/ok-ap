@@ -16,7 +16,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task.wait_click_feature.side_effect = None
         result_waits[0].kwargs["post_action"]()
         task.wait_click_feature.assert_called_with("home_hatch_collect", box=task.box_of_screen.return_value,
-                                                  time_out=1, raise_if_not_found=False, after_sleep=1)
+                                                  time_out=1, raise_if_not_found=False)
         close_waits = task.wait_feature.call_args_list[1::2]
         self.assertTrue(all(entry.args[0] == "tutorial_close" for entry in close_waits))
         for entry in close_waits:
