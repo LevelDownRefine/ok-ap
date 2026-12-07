@@ -15,7 +15,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         self.assertEqual(task.click.call_count, 2)
         self.assertEqual(task.click.call_args_list, [call(task.box_of_screen.return_value, after_sleep=1)] * 2)
         task.send_key.assert_called_once_with("esc", after_sleep=1)
-        task.logger.info.assert_any_call("孵化领取：本柱完成 %d 次领取", 2)
+        task.logger.info.assert_any_call("孵化领取：本柱完成 2 次领取")
         names = [entry[0] for entry in task.mock_calls]
         self.assertLess(names.index("wait_feature"), names.index("click"))
 
@@ -24,7 +24,6 @@ class HomeHatchTaskTest(unittest.TestCase):
 
         task = MagicMock()
         task.MAX_SCROLLS = 20
-        task.SCROLL_STEP = -10
         from ok.feature.Box import Box
 
         task.box_of_screen.return_value = Box(10, 16, 68, 64)
@@ -32,8 +31,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         with patch("src.tasks.onetime.home_hatch_task.hamming_distance", return_value=2):
             HomeHatchTask.run(task)
         self.assertEqual(task._scan_band.call_args_list, [call(0.14, 0.43), call(0.43, 0.84)])
-        task.scroll_relative.assert_called_once_with(0.5, 0.55, 100, after_sleep=1)
-        task.scroll.assert_called_once_with(44, 48, -10, after_sleep=0.2)
+        task.scroll_relative.assert_called_once_with(0.5, 0.5, -9, after_sleep=0.2)
 
     def test_claim_stops_after_four(self):
         task = MagicMock()
