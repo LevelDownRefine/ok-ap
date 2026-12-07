@@ -9,6 +9,7 @@ from src.image.stability import hamming_distance, perceptual_hash
 class HomeHatchTask(BaseGameTask):
     MAX_SCROLLS = 20
     MAX_CLAIMS = 4
+    MAX_STATIONS = 3
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -72,7 +73,7 @@ class HomeHatchTask(BaseGameTask):
             if len(stations) == 4:
                 break
         for column, station in sorted(stations.items()):
-            self.click_box(station, after_sleep=1)
+            self.click_box(station)
             self.logger.info(f"孵化领取：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
             self._claim_station()
         return len(stations)
@@ -97,7 +98,7 @@ class HomeHatchTask(BaseGameTask):
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"孵化领取：检查第 {scroll_index + 1} 屏")
             matched += self._process_row(0.14, 0.43)
-            if matched >= 4:
+            if matched >= self.MAX_STATIONS:
                 break
             if self._scroll_to_next_row_at_end():
                 self.logger.info("孵化领取：列表已停止，检查最后两行")
