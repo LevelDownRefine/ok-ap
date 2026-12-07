@@ -11,7 +11,7 @@ from src.image.stability import hamming_distance, perceptual_hash
 class HomeHatchTask(BaseGameTask):
     MAX_SCROLLS = 20
     MAX_CLAIMS = 4
-    SCROLL_STEP = -9
+    SCROLL_STEP = -10
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -54,9 +54,9 @@ class HomeHatchTask(BaseGameTask):
         self.scroll_relative(0.5, 0.55, 100, after_sleep=1)
         for _ in range(self.MAX_SCROLLS):
             self._scan_band(0.14, 0.43)
-            area = self.box_of_screen(0.10, 0.16, 0.78, 0.80)
+            area = self.box_of_screen(0.0880, 0.1213, 0.7995, 0.8694)
             before = perceptual_hash(area.crop_frame(self.next_frame()))
-            self.scroll(*area.center(), self.SCROLL_STEP)
+            self.scroll(*area.center(), self.SCROLL_STEP, after_sleep=0.2)
             after = self.next_frame()
             after_hash = perceptual_hash(area.crop_frame(after))
             if hamming_distance(before, after_hash) <= 3:

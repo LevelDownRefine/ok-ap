@@ -22,7 +22,7 @@ class HomeHatchTaskTest(unittest.TestCase):
 
         task = MagicMock()
         task.MAX_SCROLLS = 20
-        task.SCROLL_STEP = -9
+        task.SCROLL_STEP = -10
         from ok.feature.Box import Box
 
         task.box_of_screen.return_value = Box(10, 16, 68, 64)
@@ -31,7 +31,7 @@ class HomeHatchTaskTest(unittest.TestCase):
             HomeHatchTask.run(task)
         self.assertEqual(task._scan_band.call_args_list, [call(0.14, 0.43), call(0.43, 0.84)])
         task.scroll_relative.assert_called_once_with(0.5, 0.55, 100, after_sleep=1)
-        task.scroll.assert_called_once_with(44, 48, -9)
+        task.scroll.assert_called_once_with(44, 48, -10, after_sleep=0.2)
 
     def test_claim_stops_after_four(self):
         task = MagicMock()
