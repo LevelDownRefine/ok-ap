@@ -13,7 +13,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         self.assertEqual(task.wait_click_feature.call_count, 3)
         self.assertEqual(task.wait_feature.call_count, 2)
         self.assertEqual(task.click.call_count, 2)
-        self.assertEqual(task.click.call_args_list, [call(task.box_of_screen.return_value, after_sleep=1)] * 2)
+        self.assertEqual(task.click.call_args_list, [call(0.013, 0.49, after_sleep=1)] * 2)
         task.send_key.assert_called_once_with("esc", after_sleep=1)
         task.logger.info.assert_any_call("孵化领取：本柱完成 2 次领取")
         names = [entry[0] for entry in task.mock_calls]

@@ -12,8 +12,8 @@ class HomeHatchTask(BaseGameTask):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.name = "领取孵化奇波"
-        self.description = "逐行检查家园孵化柱并领取已完成的孵化"
+        self.name = "自动孵化"
+        self.description = "目前仅支持收取"
         self.icon = Icons.Task
 
     def _claim_station(self):
@@ -31,7 +31,7 @@ class HomeHatchTask(BaseGameTask):
                 break
             self.logger.info(f"孵化领取：已点击第 {claimed + 1} 次领取，等待结果")
             self.wait_feature("home_hatch_result", time_out=45, raise_if_not_found=True)
-            self.click(self.box_of_screen(0.76, 0.68, 0.80, 0.72), after_sleep=1)
+            self.click(0.013, 0.49, after_sleep=1)
             claimed += 1
         self.logger.info(f"孵化领取：本柱完成 {claimed} 次领取")
         self.send_key("esc", after_sleep=1)
