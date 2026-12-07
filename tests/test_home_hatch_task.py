@@ -39,7 +39,9 @@ class HomeHatchTaskTest(unittest.TestCase):
         task.find_feature.side_effect = [[first], [repeated, third]]
         self.assertEqual(HomeHatchTask._process_row(task, 0.14, 0.43), 2)
         self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
-        self.assertEqual(task.click_box.call_args_list, [call(first), call(third)])
+        waits = task.wait_feature.call_args_list
+        self.assertEqual([entry.args[0] for entry in waits], ["tutorial_close", "tutorial_close"])
+        self.assertTrue(all(entry.kwargs["raise_if_not_found"] for entry in waits))
         self.assertEqual(task._claim_station.call_count, 2)
 
     def test_bottom_scans_remaining_rows_once(self):

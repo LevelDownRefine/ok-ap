@@ -74,7 +74,13 @@ class HomeHatchTask(BaseGameTask):
             if len(stations) == 4:
                 break
         for column, station in sorted(stations.items()):
-            self.click_box(station)
+            self.wait_feature(
+                "tutorial_close",
+                box=self.box_of_screen(0.63, 0.79, 0.69, 0.89),
+                time_out=10,
+                raise_if_not_found=True,
+                pre_action=lambda station=station: self.click_box(station, after_sleep=1),
+            )
             self.logger.info(f"孵化领取：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
             self._claim_station()
         return len(stations)
