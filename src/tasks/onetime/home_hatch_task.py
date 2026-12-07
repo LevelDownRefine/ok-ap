@@ -44,20 +44,19 @@ class HomeHatchTask(BaseGameTask):
             top: 扫描区域上边界占屏幕高度的比例。
             bottom: 扫描区域下边界占屏幕高度的比例。
         """
-        for column in range(4):
-            left = 0.08 + column * 0.18
-            area = self.box_of_screen(left, top, left + 0.18, bottom)
-            station = self.wait_feature(
-                "home_hatch_station",
-                box=area,
-                threshold=0.8,
-                time_out=2,
-                raise_if_not_found=False,
-            )
-            if station:
-                self.click_box(station, after_sleep=1)
-                self.logger.info(f"孵化领取：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
-                self._claim_station()
+        area = self.box_of_screen(0.08, top, 0.80, bottom)
+        stations = {}
+        for frame in self.loop(2, raise_if_time_out=False):
+            for station in self.find_feature("home_hatch_station", box=area, frame=frame, threshold=0.8):
+                column = int((station.center()[0] - area.x) * 4 / area.width)
+                if 0 <= column < 4 and column not in stations:
+                    stations[column] = station
+            if len(stations) == 4:
+                break
+        for column, station in sorted(stations.items()):
+            self.click_box(station, after_sleep=1)
+            self.logger.info(f"孵化领取：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
+            self._claim_station()
 
     def _scroll_to_next_row_at_end(self):
         """向下滚动一行，并判断列表是否已到末尾。

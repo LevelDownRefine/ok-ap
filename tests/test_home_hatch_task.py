@@ -19,16 +19,19 @@ class HomeHatchTaskTest(unittest.TestCase):
         names = [entry[0] for entry in task.mock_calls]
         self.assertLess(names.index("wait_feature"), names.index("click"))
 
-    def test_scan_checks_each_column_and_claims_each_match(self):
+    def test_scan_collects_matches_across_frames_once_per_column(self):
+        from ok.feature.Box import Box
+
         task = MagicMock()
-        task.box_of_screen.side_effect = ["col1", "col2", "col3", "col4"]
-        task.wait_feature.side_effect = ["station1", None, "station3", None]
+        task.box_of_screen.return_value = Box(80, 14, 720, 29)
+        first = Box(100, 20, 10, 10)
+        repeated = Box(105, 20, 10, 10)
+        third = Box(470, 20, 10, 10)
+        task.loop.return_value = ["frame1", "frame2"]
+        task.find_feature.side_effect = [[first], [repeated, third]]
         HomeHatchTask._process_row(task, 0.14, 0.43)
-        self.assertEqual(task.box_of_screen.call_count, 4)
-        self.assertEqual([c.kwargs["box"] for c in task.wait_feature.call_args_list],
-                         ["col1", "col2", "col3", "col4"])
-        self.assertTrue(all("frame" not in c.kwargs for c in task.wait_feature.call_args_list))
-        self.assertEqual(task.click_box.call_args_list, [call("station1", after_sleep=1), call("station3", after_sleep=1)])
+        self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
+        self.assertEqual(task.click_box.call_args_list, [call(first, after_sleep=1), call(third, after_sleep=1)])
         self.assertEqual(task._claim_station.call_count, 2)
 
     def test_bottom_scans_remaining_rows_once(self):
