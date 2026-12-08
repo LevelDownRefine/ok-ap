@@ -67,15 +67,7 @@ class HomeHatchTask(HomeBuildingTask):
                 box=self.box_of_screen(0.63, 0.79, 0.69, 0.89),
                 time_out=10,
                 raise_if_not_found=True,
-                post_action=self._close_hatch_result,
+                pre_action=lambda: self.click(0.013, 0.49, after_sleep=1),
             )
             claimed += 1
         self.logger.info(f"孵化领取：本柱完成 {claimed} 次领取")
-
-    def _close_hatch_result(self) -> None:
-        # 左侧可能被活动入口遮挡。只在结果页点击底部关闭提示，避开放生等操作。
-        if self.find_one(FeatureList.home_hatch_result):
-            self.click(0.5, 0.93, after_sleep=1)
-        else:
-            self.sleep(0.1)
-
