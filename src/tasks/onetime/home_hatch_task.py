@@ -6,6 +6,16 @@ from src.tasks.onetime.home_building_task import HomeBuildingTask
 
 
 class HomeHatchTask(HomeBuildingTask):
+    """处理孵化柱中已完成的孵化。
+
+    孵化柱处理流程：
+    ├─ 确认已进入孵化柱页面
+    └─ 领取已完成的孵化，最多 4 次
+       ├─ 搜索并点击领取，等待结果
+       │  └─ 结果未出现时，重新尝试领取
+       └─ 关闭结果页面，等待返回孵化柱页面
+    """
+
     MAX_CLAIMS = 4
     MAX_BUILDINGS = 3
     building_feature = FeatureList.home_hatch_station

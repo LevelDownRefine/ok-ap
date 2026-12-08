@@ -9,6 +9,23 @@ from src.image.stability import hamming_distance, perceptual_hash
 
 
 class HomeBuildingTask(BaseGameTask):
+    """扫描并处理家园建筑。
+
+    家园建筑扫描流程：
+    ├─ 进入建筑管理
+    └─ 逐行检查目标建筑
+       ├─ 多帧扫描当前行，按列去重
+       ├─ 依次处理找到的建筑
+       │  ├─ 点击建筑，等待子类确认进入
+       │  ├─ 调用子类处理建筑
+       │  └─ 返回建筑管理
+       ├─ 累计达到目标建筑数量上限则结束
+       ├─ 向下滚动一行
+       └─ 到达列表末尾后
+          ├─ 先处理最后一行
+          └─ 未达到数量上限时，再处理倒数第二行
+    """
+
     MAX_SCROLLS = 10
     MAX_BUILDINGS: int
     building_feature: FeatureList
