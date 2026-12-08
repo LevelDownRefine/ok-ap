@@ -12,8 +12,10 @@ class HomeBuildingTask(BaseGameTask):
     MAX_SCROLLS = 10
     MAX_BUILDINGS: int
     building_feature: FeatureList
-    entry_feature: FeatureList
-    entry_box: tuple[float, float, float, float]
+
+    def enter_building(self, target: Box) -> None:
+        """进入目标建筑并确认页面，由子类实现。"""
+        raise NotImplementedError
 
     def process_building(self) -> None:
         """处理已打开的建筑，由子类实现。"""
@@ -40,13 +42,7 @@ class HomeBuildingTask(BaseGameTask):
             if len(stations) == 4:
                 break
         for column, station in sorted(stations.items()):
-            self.wait_feature(
-                self.entry_feature,
-                box=self.box_of_screen(*self.entry_box),
-                time_out=10,
-                raise_if_not_found=True,
-                pre_action=lambda station=station: self.click_box(station, after_sleep=1),
-            )
+            self.enter_building(station)
             self.logger.info(f"建筑扫描：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
             self.process_building()
             self.send_key("esc", after_sleep=1)

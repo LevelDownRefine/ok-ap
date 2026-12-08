@@ -34,8 +34,6 @@ class HomeHatchTaskTest(unittest.TestCase):
         from ok.feature.Box import Box
 
         task = MagicMock()
-        task.entry_feature = "tutorial_close"
-        task.entry_box = (0.63, 0.79, 0.69, 0.89)
         task.box_of_screen.return_value = Box(80, 14, 720, 29)
         first = Box(100, 20, 10, 10)
         repeated = Box(105, 20, 10, 10)
@@ -44,9 +42,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task.find_feature.side_effect = [[first], [repeated, third]]
         self.assertEqual(HomeBuildingTask._process_row(task, 0.14, 0.43), 2)
         self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
-        waits = task.wait_feature.call_args_list
-        self.assertEqual([entry.args[0] for entry in waits], ["tutorial_close", "tutorial_close"])
-        self.assertTrue(all(entry.kwargs["raise_if_not_found"] for entry in waits))
+        self.assertEqual(task.enter_building.call_args_list, [call(first), call(third)])
         self.assertEqual(task.process_building.call_count, 2)
 
     def test_bottom_scans_remaining_rows_once(self):

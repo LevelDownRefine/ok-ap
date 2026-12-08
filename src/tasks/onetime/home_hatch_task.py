@@ -1,5 +1,7 @@
 """逐行检查家园孵化柱并领取已孵化的奇波。"""
 
+from ok.feature.Box import Box
+
 from src.data.feature_list import FeatureList
 from src.icons import Icons
 from src.tasks.onetime.home_building_task import HomeBuildingTask
@@ -9,8 +11,6 @@ class HomeHatchTask(HomeBuildingTask):
     MAX_CLAIMS = 4
     MAX_BUILDINGS = 3
     building_feature = FeatureList.home_hatch_station
-    entry_feature = FeatureList.tutorial_close
-    entry_box = (0.63, 0.79, 0.69, 0.89)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -18,6 +18,16 @@ class HomeHatchTask(HomeBuildingTask):
         self.name = "自动孵化"
         self.description = "目前仅支持收取"
         self.icon = Icons.Task
+
+    def enter_building(self, target: Box) -> None:
+        """点击孵化柱并等待详情页。"""
+        self.wait_feature(
+            FeatureList.tutorial_close,
+            box=self.box_of_screen(0.63, 0.79, 0.69, 0.89),
+            time_out=10,
+            raise_if_not_found=True,
+            pre_action=lambda: self.click_box(target, after_sleep=1),
+        )
 
     def process_building(self) -> None:
         """领取当前孵化柱中已完成的奇波，最多领取四次。"""
