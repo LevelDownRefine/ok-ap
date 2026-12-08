@@ -90,7 +90,7 @@ class HomeBuildingTask(BaseGameTask):
         self.ui_ensure(page_home_building)
         matched = 0
         for scroll_index in range(self.MAX_SCROLLS):
-            self.logger.info(f"建筑扫描：检查第 {scroll_index + 1} 屏")
+            self.logger.info(f"建筑扫描：检查第 {scroll_index + 1} 行")
             matched += self._process_row(0.14, 0.43)
             if matched >= self.MAX_BUILDINGS:
                 break
