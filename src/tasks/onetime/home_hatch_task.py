@@ -1,6 +1,6 @@
 """逐行检查家园孵化柱并领取已孵化的奇波。"""
 
-from ok.feature.Box import Box
+from collections.abc import Callable
 
 from src.data.feature_list import FeatureList
 from src.icons import Icons
@@ -19,14 +19,14 @@ class HomeHatchTask(HomeBuildingTask):
         self.description = "目前仅支持收取"
         self.icon = Icons.Task
 
-    def enter_building(self, target: Box) -> None:
-        """点击孵化柱并等待详情页。"""
+    def wait_for_building(self, pre_action: Callable[[], None]) -> None:
+        """等待孵化柱详情页。"""
         self.wait_feature(
             FeatureList.tutorial_close,
             box=self.box_of_screen(0.63, 0.79, 0.69, 0.89),
             time_out=10,
             raise_if_not_found=True,
-            pre_action=lambda: self.click_box(target, after_sleep=1),
+            pre_action=pre_action,
         )
 
     def process_building(self) -> None:

@@ -40,9 +40,12 @@ class HomeHatchTaskTest(unittest.TestCase):
         third = Box(470, 20, 10, 10)
         task.loop.return_value = ["frame1", "frame2"]
         task.find_feature.side_effect = [[first], [repeated, third]]
+        task._find_row_buildings.side_effect = lambda top, bottom: HomeBuildingTask._find_row_buildings(task, top, bottom)
         self.assertEqual(HomeBuildingTask._process_row(task, 0.14, 0.43), 2)
         self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
-        self.assertEqual(task.enter_building.call_args_list, [call(first), call(third)])
+        for entry in task.wait_for_building.call_args_list:
+            entry.kwargs["pre_action"]()
+        self.assertEqual(task.click_box.call_args_list, [call(first, after_sleep=1), call(third, after_sleep=1)])
         self.assertEqual(task.process_building.call_count, 2)
 
     def test_bottom_scans_remaining_rows_once(self):

@@ -1,5 +1,7 @@
 """家园建筑列表扫描与任务基类。"""
 
+from collections.abc import Callable
+
 from ok.feature.Box import Box
 
 from src.core.base_game_task import BaseGameTask
@@ -13,13 +15,27 @@ class HomeBuildingTask(BaseGameTask):
     MAX_BUILDINGS: int
     building_feature: FeatureList
 
-    def enter_building(self, target: Box) -> None:
-        """进入目标建筑并确认页面，由子类实现。"""
+    def wait_for_building(self, pre_action: Callable[[], None]) -> None:
+        """等待进入建筑，由子类实现。"""
         raise NotImplementedError
 
     def process_building(self) -> None:
         """处理已打开的建筑，由子类实现。"""
         raise NotImplementedError
+
+    def _find_row_buildings(self, top: float, bottom: float) -> dict[int, Box]:
+        """多帧识别一行建筑，并按列去重。"""
+        area = self.box_of_screen(0.08, top, 0.80, bottom)
+        stations: dict[int, Box] = {}
+        # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
+        for frame in self.loop(2, raise_if_time_out=False):
+            for station in self.find_feature(self.building_feature, box=area, frame=frame, threshold=0.8):
+                column = int((station.center()[0] - area.x) * 4 / area.width)
+                if 0 <= column < 4 and column not in stations:
+                    stations[column] = station
+            if len(stations) == 4:
+                break
+        return stations
 
     def _process_row(self, top: float, bottom: float) -> int:
         """查找并处理指定纵向区域中一行的建筑。
@@ -31,18 +47,9 @@ class HomeBuildingTask(BaseGameTask):
         Returns:
             int: 区域内识别并处理的建筑数量。
         """
-        area = self.box_of_screen(0.08, top, 0.80, bottom)
-        stations: dict[int, Box] = {}
-        # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
-        for frame in self.loop(2, raise_if_time_out=False):
-            for station in self.find_feature(self.building_feature, box=area, frame=frame, threshold=0.8):
-                column = int((station.center()[0] - area.x) * 4 / area.width)
-                if 0 <= column < 4 and column not in stations:
-                    stations[column] = station
-            if len(stations) == 4:
-                break
+        stations = self._find_row_buildings(top, bottom)
         for column, station in sorted(stations.items()):
-            self.enter_building(station)
+            self.wait_for_building(pre_action=lambda station=station: self.click_box(station, after_sleep=1))
             self.logger.info(f"建筑扫描：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
             self.process_building()
             self.send_key("esc", after_sleep=1)
