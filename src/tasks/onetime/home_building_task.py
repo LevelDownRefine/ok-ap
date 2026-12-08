@@ -1,7 +1,5 @@
 """家园建筑列表扫描与任务基类。"""
 
-from collections.abc import Callable
-
 from ok.feature.Box import Box
 
 from src.core.base_game_task import BaseGameTask
@@ -15,11 +13,11 @@ class HomeBuildingTask(BaseGameTask):
     MAX_BUILDINGS: int
     building_feature: FeatureList
 
-    def confirm_building_entry(self, pre_action: Callable[[], None]) -> None:
-        """尝试进入建筑并等待页面，由子类实现。
+    def is_building_open(self) -> bool:
+        """判断是否进入建筑详情页，由子类实现。
 
-        Args:
-            pre_action: 每次检查前尝试进入建筑的操作。
+        Returns:
+            bool: 已进入详情页时为 True。
         """
         raise NotImplementedError
 
@@ -61,7 +59,12 @@ class HomeBuildingTask(BaseGameTask):
         """
         stations = self._find_row_buildings(top, bottom)
         for column, station in sorted(stations.items()):
-            self.confirm_building_entry(pre_action=lambda station=station: self.click_box(station, after_sleep=1))
+            self.wait_until(
+                self.is_building_open,
+                time_out=10,
+                raise_if_not_found=True,
+                pre_action=lambda station=station: self.click_box(station, after_sleep=1),
+            )
             self.logger.info(f"建筑扫描：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现建筑")
             self.process_building()
             self.send_key("esc", after_sleep=1)

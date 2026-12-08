@@ -1,7 +1,5 @@
 """逐行检查家园孵化柱并领取已孵化的奇波。"""
 
-from collections.abc import Callable
-
 from src.data.feature_list import FeatureList
 from src.icons import Icons
 from src.tasks.onetime.home_building_task import HomeBuildingTask
@@ -19,19 +17,16 @@ class HomeHatchTask(HomeBuildingTask):
         self.description = "目前仅支持收取"
         self.icon = Icons.Task
 
-    def confirm_building_entry(self, pre_action: Callable[[], None]) -> None:
-        """尝试进入孵化柱并等待详情页。
+    def is_building_open(self) -> bool:
+        """判断是否进入孵化柱详情页。
 
-        Args:
-            pre_action: 每次检查前尝试进入建筑的操作。
+        Returns:
+            bool: 已进入详情页时为 True。
         """
-        self.wait_feature(
+        return bool(self.find_one(
             FeatureList.tutorial_close,
             box=self.box_of_screen(0.63, 0.79, 0.69, 0.89),
-            time_out=10,
-            raise_if_not_found=True,
-            pre_action=pre_action,
-        )
+        ))
 
     def process_building(self) -> None:
         """领取当前孵化柱中已完成的奇波，最多领取四次。"""

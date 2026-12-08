@@ -43,7 +43,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._find_row_buildings.side_effect = lambda top, bottom: HomeBuildingTask._find_row_buildings(task, top, bottom)
         self.assertEqual(HomeBuildingTask._process_row(task, 0.14, 0.43), 2)
         self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
-        for entry in task.confirm_building_entry.call_args_list:
+        for entry in task.wait_until.call_args_list:
             entry.kwargs["pre_action"]()
         self.assertEqual(task.click_box.call_args_list, [call(first, after_sleep=1), call(third, after_sleep=1)])
         self.assertEqual(task.process_building.call_count, 2)
