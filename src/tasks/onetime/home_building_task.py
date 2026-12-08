@@ -15,8 +15,12 @@ class HomeBuildingTask(BaseGameTask):
     MAX_BUILDINGS: int
     building_feature: FeatureList
 
-    def wait_for_building(self, pre_action: Callable[[], None]) -> None:
-        """等待进入建筑，由子类实现。"""
+    def confirm_building_entry(self, pre_action: Callable[[], None]) -> None:
+        """尝试进入建筑并等待页面，由子类实现。
+
+        Args:
+            pre_action: 每次检查前尝试进入建筑的操作。
+        """
         raise NotImplementedError
 
     def process_building(self) -> None:
@@ -24,7 +28,15 @@ class HomeBuildingTask(BaseGameTask):
         raise NotImplementedError
 
     def _find_row_buildings(self, top: float, bottom: float) -> dict[int, Box]:
-        """多帧识别一行建筑，并按列去重。"""
+        """多帧识别一行建筑，并按列去重。
+
+        Args:
+            top: 扫描区域上边界占屏幕高度的比例。
+            bottom: 扫描区域下边界占屏幕高度的比例。
+
+        Returns:
+            dict[int, Box]: 列序号到匹配位置的映射。
+        """
         area = self.box_of_screen(0.08, top, 0.80, bottom)
         stations: dict[int, Box] = {}
         # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
@@ -49,8 +61,8 @@ class HomeBuildingTask(BaseGameTask):
         """
         stations = self._find_row_buildings(top, bottom)
         for column, station in sorted(stations.items()):
-            self.wait_for_building(pre_action=lambda station=station: self.click_box(station, after_sleep=1))
-            self.logger.info(f"建筑扫描：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现柱子")
+            self.confirm_building_entry(pre_action=lambda station=station: self.click_box(station, after_sleep=1))
+            self.logger.info(f"建筑扫描：扫描区 {top:.2f}–{bottom:.2f} 第 {column + 1} 列发现建筑")
             self.process_building()
             self.send_key("esc", after_sleep=1)
             self.ui_ensure(page_home_building)
@@ -69,6 +81,7 @@ class HomeBuildingTask(BaseGameTask):
         return hamming_distance(before, after) <= 3
 
     def run(self) -> None:
+        """遍历建筑列表，处理目标建筑并返回主界面。"""
         self.ui_ensure(page_home)
         self.wait_click_feature(FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=1)
         self.ui_ensure(page_home_building)

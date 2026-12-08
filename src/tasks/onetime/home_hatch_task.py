@@ -19,8 +19,12 @@ class HomeHatchTask(HomeBuildingTask):
         self.description = "目前仅支持收取"
         self.icon = Icons.Task
 
-    def wait_for_building(self, pre_action: Callable[[], None]) -> None:
-        """等待孵化柱详情页。"""
+    def confirm_building_entry(self, pre_action: Callable[[], None]) -> None:
+        """尝试进入孵化柱并等待详情页。
+
+        Args:
+            pre_action: 每次检查前尝试进入建筑的操作。
+        """
         self.wait_feature(
             FeatureList.tutorial_close,
             box=self.box_of_screen(0.63, 0.79, 0.69, 0.89),
