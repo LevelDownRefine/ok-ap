@@ -22,7 +22,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         self.assertTrue(all(entry.args[0] == "tutorial_close" for entry in close_waits))
         for entry in close_waits:
             entry.kwargs["pre_action"]()
-        self.assertEqual(task.click.call_args_list, [call(0.013, 0.49, after_sleep=1)] * 2)
+        self.assertEqual(task.click.call_args_list, [call(0.5, 0.93, after_sleep=1)] * 2)
 
     def test_scan_collects_matches_across_frames_once_per_column(self):
         from ok.feature.Box import Box
