@@ -1689,7 +1689,7 @@
     },
     {
       "id": 76,
-      "name": "home_building_element_stove",
+      "name": "home_building_elemental_kiln",
       "supercategory": "features"
     },
     {
@@ -1709,12 +1709,12 @@
     },
     {
       "id": 81,
-      "name": "home_building_weaving",
+      "name": "home_building_weavery",
       "supercategory": "features"
     },
     {
       "id": 82,
-      "name": "home_building_smelter",
+      "name": "home_building_smeltery",
       "supercategory": "features"
     },
     {
