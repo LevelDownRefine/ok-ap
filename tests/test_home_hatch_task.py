@@ -39,13 +39,8 @@ class HomeHatchTaskTest(unittest.TestCase):
         third = Box(470, 20, 10, 10)
         task.loop.return_value = ["frame1", "frame2"]
         task.find_feature.side_effect = [[first], [repeated, third]]
-        task._find_row_buildings.side_effect = lambda: HomeBuildingTask._find_row_buildings(task)
-        self.assertEqual(HomeBuildingTask._process_row(task), 2)
-        self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
-        for entry in task.wait_until.call_args_list:
-            entry.kwargs["pre_action"]()
-        self.assertEqual(task.click_box.call_args_list, [call(third, after_sleep=1), call(first, after_sleep=1)])
-        self.assertEqual(task.process_building.call_count, 2)
+        result = HomeBuildingTask._find_row_buildings(task)
+        self.assertEqual(result, {(0, 0): first, (0, 2): third})
 
     def test_two_rows_in_same_column_are_distinct(self):
         from ok.feature.Box import Box
@@ -79,43 +74,34 @@ class HomeHatchTaskTest(unittest.TestCase):
         result = HomeBuildingTask._find_row_buildings(task)
         self.assertEqual(set(result), {(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2)})
 
-    def test_bottom_scans_remaining_rows_once(self):
+    def test_stops_mid_batch_at_building_limit(self):
         task = MagicMock()
-        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
-        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
-        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
-        task.MAX_SCROLLS = 20
+        task.MAX_SCROLLS = 5
         task.MAX_BUILDINGS = 3
-        task._process_row.return_value = 0
-        task._scroll_to_next_row_at_end.return_value = True
-        HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call()])
-        task._scroll_to_next_row_at_end.assert_called_once_with()
-
-    def test_skips_penultimate_row_when_last_reaches_limit(self):
-        task = MagicMock()
-        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
-        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
-        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
-        task.MAX_SCROLLS = 20
-        task.MAX_BUILDINGS = 3
-        task._process_row.side_effect = [1, 2]
-        task._scroll_to_next_row_at_end.side_effect = [False, True]
-        HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call(), call()])
-
-    def test_stops_after_three_matches(self):
-        task = MagicMock()
-        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
-        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
-        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
-        task.MAX_SCROLLS = 20
-        task.MAX_BUILDINGS = 3
-        task._process_row.side_effect = [1, 2]
+        task.ROW_COUNT = 2
+        task._find_row_buildings.side_effect = [
+            {(0, 0): "first"},
+            {(0, 0): "skip", (1, 0): "third", (1, 2): "second"},
+        ]
         task._scroll_to_next_row_at_end.return_value = False
+
         HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_count, 2)
+
+        self.assertEqual(task._visit_building.call_args_list, [call("first"), call("second"), call("third")])
         task._scroll_to_next_row_at_end.assert_called_once_with()
+
+    def test_does_not_rescan_when_scroll_stops(self):
+        task = MagicMock()
+        task.MAX_SCROLLS = 5
+        task.MAX_BUILDINGS = 3
+        task.ROW_COUNT = 2
+        task._find_row_buildings.return_value = {}
+        task._scroll_to_next_row_at_end.return_value = True
+
+        HomeBuildingTask.run(task)
+
+        task._find_row_buildings.assert_called_once_with()
+        task._visit_building.assert_not_called()
 
     def test_claim_stops_after_four(self):
         task = MagicMock()

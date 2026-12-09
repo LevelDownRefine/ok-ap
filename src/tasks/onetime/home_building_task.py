@@ -65,25 +65,22 @@ class HomeBuildingTask(BaseGameTask):
                     stations[row, column] = station
         return stations
 
-    def _process_row(self) -> int:
-        """查找并处理指定纵向区域中两行的建筑。
+    def _visit_building(self, station: Box) -> None:
+        """进入建筑，处理后返回建筑管理。
 
-        Returns:
-            int: 区域内识别并处理的建筑数量。
+        Args:
+            station: 建筑模板匹配框。
         """
-        stations = self._find_row_buildings()
-        for (row, column), station in sorted(stations.items(), reverse=True):
-            self.wait_until(
-                self.is_building_open,
-                time_out=10,
-                raise_if_not_found=True,
-                pre_action=lambda station=station: self.click_box(station, after_sleep=1),
-            )
-            self.logger.info(f"建筑扫描：扫描区域第 {row + 1} 行第 {column + 1} 列发现建筑")
-            self.process_building()
-            self.send_key("esc", after_sleep=1)
-            self.ui_ensure(page_home_building)
-        return len(stations)
+        self.wait_until(
+            self.is_building_open,
+            time_out=10,
+            raise_if_not_found=True,
+            pre_action=lambda station=station: self.click_box(station, after_sleep=1),
+        )
+        self.logger.info(f"建筑扫描：已进入坐标 {station.center()} 的建筑")
+        self.process_building()
+        self.send_key("esc", after_sleep=1)
+        self.ui_ensure(page_home_building)
 
     def _scroll_to_next_row_at_end(self) -> bool:
         """向下滚动两行，并判断列表是否已到末尾。
@@ -105,7 +102,12 @@ class HomeBuildingTask(BaseGameTask):
         matched = 0
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"建筑扫描：检查第 {scroll_index * self.ROW_COUNT + 1} 行起的两行")
-            matched += self._process_row()
+            stations = self._find_row_buildings()
+            for indices in sorted(stations, reverse=True):
+                self._visit_building(stations[indices])
+                matched += 1
+                if matched >= self.MAX_BUILDINGS:
+                    break
             if matched >= self.MAX_BUILDINGS or self._scroll_to_next_row_at_end():
                 self.logger.info("建筑扫描：结束")
                 break
