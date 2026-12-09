@@ -76,7 +76,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._process_row.return_value = 0
         task._scroll_to_next_row_at_end.return_value = True
         HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.72), call(0.25, 0.78)])
+        self.assertEqual(task._process_row.call_args_list, [call(0.20, 0.78), call(0.20, 0.78)])
         task._scroll_to_next_row_at_end.assert_called_once_with()
 
     def test_skips_penultimate_row_when_last_reaches_limit(self):
@@ -86,7 +86,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._process_row.side_effect = [1, 2]
         task._scroll_to_next_row_at_end.return_value = True
         HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.72), call(0.25, 0.78)])
+        self.assertEqual(task._process_row.call_args_list, [call(0.20, 0.78), call(0.20, 0.78)])
 
     def test_stops_after_three_matches(self):
         task = MagicMock()
