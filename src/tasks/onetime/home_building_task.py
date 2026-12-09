@@ -103,7 +103,7 @@ class HomeBuildingTask(BaseGameTask):
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"建筑扫描：检查第 {scroll_index * self.ROW_COUNT + 1} 行起的两行")
             stations = self._find_row_buildings()
-            # 到达列表末尾时优先处理最后一行，避免达到上限后漏掉它。
+            # 末尾画面可能与上一屏重叠，倒数第二行可能已识别过，因此先处理最后一行。
             for indices in sorted(stations, reverse=True):
                 self._visit_building(stations[indices])
                 matched += 1
