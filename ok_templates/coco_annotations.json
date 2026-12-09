@@ -923,32 +923,6 @@
       "iscrowd": 0
     },
     {
-      "id": 84,
-      "image_id": 64,
-      "category_id": 18,
-      "bbox": [
-        238,
-        295,
-        112,
-        67
-      ],
-      "area": 7504,
-      "iscrowd": 0
-    },
-    {
-      "id": 85,
-      "image_id": 64,
-      "category_id": 21,
-      "bbox": [
-        260,
-        596,
-        84,
-        73
-      ],
-      "area": 6132,
-      "iscrowd": 0
-    },
-    {
       "id": 86,
       "image_id": 26,
       "category_id": 17,
@@ -1224,7 +1198,7 @@
     {
       "id": 109,
       "image_id": 78,
-      "category_id": 74,
+      "category_id": 21,
       "bbox": [
         609,
         186,
@@ -1289,7 +1263,7 @@
     {
       "id": 114,
       "image_id": 78,
-      "category_id": 79,
+      "category_id": 18,
       "bbox": [
         935,
         457,
@@ -1696,11 +1670,6 @@
       "supercategory": ""
     },
     {
-      "id": 74,
-      "name": "home_building_cooking_pot",
-      "supercategory": "features"
-    },
-    {
       "id": 75,
       "name": "home_building_resonance",
       "supercategory": "features"
@@ -1718,11 +1687,6 @@
     {
       "id": 78,
       "name": "home_building_forge",
-      "supercategory": "features"
-    },
-    {
-      "id": 79,
-      "name": "home_building_workshop",
       "supercategory": "features"
     },
     {
