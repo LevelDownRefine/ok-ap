@@ -79,7 +79,7 @@ class HomeBuildingTask(BaseGameTask):
                 raise_if_not_found=True,
                 pre_action=lambda station=station: self.click_box(station, after_sleep=1),
             )
-            self.logger.info(f"建筑扫描：第 {row + 1} 行第 {column + 1} 列发现建筑")
+            self.logger.info(f"建筑扫描：扫描区域第 {row + 1} 行第 {column + 1} 列发现建筑")
             self.process_building()
             self.send_key("esc", after_sleep=1)
             self.ui_ensure(page_home_building)
@@ -104,7 +104,7 @@ class HomeBuildingTask(BaseGameTask):
         self.ui_ensure(page_home_building)
         matched = 0
         for scroll_index in range(self.MAX_SCROLLS):
-            self.logger.info(f"建筑扫描：检查第 {scroll_index + 1} 行")
+            self.logger.info(f"建筑扫描：检查第 {scroll_index * self.ROW_COUNT + 1} 行起的两行")
             matched += self._process_row()
             if matched >= self.MAX_BUILDINGS:
                 break
