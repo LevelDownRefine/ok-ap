@@ -1,5 +1,7 @@
 """家园建筑列表扫描与任务基类。"""
 
+from bisect import bisect_right
+
 from ok.feature.Box import Box
 
 from src.core.base_game_task import BaseGameTask
@@ -50,20 +52,24 @@ class HomeBuildingTask(BaseGameTask):
         Returns:
             dict[tuple[int, int], Box]: 行列序号到匹配位置的映射。
         """
-        area = self.box_of_screen(self.COLUMN_BOUNDARIES[0], self.ROW_BOUNDARIES[0], self.COLUMN_BOUNDARIES[-1], self.ROW_BOUNDARIES[-1])
+        area = self.box_of_screen(
+            self.COLUMN_BOUNDARIES[0], self.ROW_BOUNDARIES[0], self.COLUMN_BOUNDARIES[-1], self.ROW_BOUNDARIES[-1]
+        )
         stations: dict[tuple[int, int], Box] = {}
         # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
         for frame in self.loop(2, raise_if_time_out=False):
             for station in self.find_feature(self.building_feature, box=area, frame=frame, threshold=0.8):
                 x, y = station.center()
-                x_ratio = self.COLUMN_BOUNDARIES[0] + (x - area.x) / area.width * (self.COLUMN_BOUNDARIES[-1] - self.COLUMN_BOUNDARIES[0])
-                y_ratio = self.ROW_BOUNDARIES[0] + (y - area.y) / area.height * (self.ROW_BOUNDARIES[-1] - self.ROW_BOUNDARIES[0])
-                column = next((i for i, (left, right) in enumerate(zip(self.COLUMN_BOUNDARIES, self.COLUMN_BOUNDARIES[1:], strict=False))
-                               if left <= x_ratio < right), None)
-                row = next((i for i, (top_edge, bottom_edge) in enumerate(zip(self.ROW_BOUNDARIES, self.ROW_BOUNDARIES[1:], strict=False))
-                            if top_edge <= y_ratio < bottom_edge), None)
-                if column is not None and row is not None and (row, column) not in stations:
-                    stations[row, column] = station
+                x_ratio = self.COLUMN_BOUNDARIES[0] + (x - area.x) / area.width * (
+                    self.COLUMN_BOUNDARIES[-1] - self.COLUMN_BOUNDARIES[0]
+                )
+                y_ratio = self.ROW_BOUNDARIES[0] + (y - area.y) / area.height * (
+                    self.ROW_BOUNDARIES[-1] - self.ROW_BOUNDARIES[0]
+                )
+                column = bisect_right(self.COLUMN_BOUNDARIES, x_ratio) - 1
+                row = bisect_right(self.ROW_BOUNDARIES, y_ratio) - 1
+                if 0 <= column < 4 and 0 <= row < 2:
+                    stations.setdefault((row, column), station)
         return stations
 
     def _process_row(self) -> int:
