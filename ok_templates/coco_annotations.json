@@ -319,12 +319,6 @@
       "height": 1080
     },
     {
-      "id": 74,
-      "file_name": "home_hatch_list.png",
-      "width": 2560,
-      "height": 1440
-    },
-    {
       "id": 75,
       "file_name": "home_hatch_claim.png",
       "width": 2560,
@@ -1196,19 +1190,6 @@
       "iscrowd": 0
     },
     {
-      "id": 109,
-      "image_id": 78,
-      "category_id": 21,
-      "bbox": [
-        609,
-        186,
-        81,
-        72
-      ],
-      "area": 5832,
-      "iscrowd": 0
-    },
-    {
       "id": 110,
       "image_id": 78,
       "category_id": 75,
@@ -1258,19 +1239,6 @@
         113
       ],
       "area": 14238,
-      "iscrowd": 0
-    },
-    {
-      "id": 114,
-      "image_id": 78,
-      "category_id": 18,
-      "bbox": [
-        935,
-        457,
-        130,
-        109
-      ],
-      "area": 14170,
       "iscrowd": 0
     },
     {
@@ -1336,6 +1304,32 @@
         88
       ],
       "area": 10560,
+      "iscrowd": 0
+    },
+    {
+      "id": 120,
+      "image_id": 64,
+      "category_id": 21,
+      "bbox": [
+        260,
+        596,
+        84,
+        73
+      ],
+      "area": 6132,
+      "iscrowd": 0
+    },
+    {
+      "id": 121,
+      "image_id": 64,
+      "category_id": 18,
+      "bbox": [
+        238,
+        295,
+        112,
+        67
+      ],
+      "area": 7504,
       "iscrowd": 0
     }
   ],
