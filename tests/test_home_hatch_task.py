@@ -40,7 +40,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._find_row_buildings.side_effect = lambda top, bottom: HomeBuildingTask._find_row_buildings(
             task, top, bottom
         )
-        self.assertEqual(HomeBuildingTask._process_row(task, 0.14, 0.43), 2)
+        self.assertEqual(HomeBuildingTask._process_row(task, 0.20, 0.78), 2)
         self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
         for entry in task.wait_until.call_args_list:
             entry.kwargs["pre_action"]()
@@ -58,7 +58,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         upper = Box(100, 200, 20, 20)
         lower = Box(100, 500, 20, 20)
         task.find_feature.side_effect = [[upper, lower], [upper, lower]]
-        result = HomeBuildingTask._find_row_buildings(task, 0.14, 0.72)
+        result = HomeBuildingTask._find_row_buildings(task, 0.20, 0.78)
         self.assertEqual(result, {(0, 0): upper, (1, 0): lower})
 
     def test_bottom_two_rows_allow_empty_last_cell(self):
@@ -72,11 +72,12 @@ class HomeHatchTaskTest(unittest.TestCase):
         upper = [Box(x, 410, 60, 60) for x in (270, 617, 964, 1311)]
         lower = [Box(x, 710, 60, 60) for x in (270, 617, 964)]
         task.find_feature.return_value = upper + lower
-        result = HomeBuildingTask._find_row_buildings(task, 0.25, 0.78)
+        result = HomeBuildingTask._find_row_buildings(task, 0.20, 0.78)
         self.assertEqual(set(result), {(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2)})
 
     def test_bottom_scans_remaining_rows_once(self):
         task = MagicMock()
+        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.MAX_SCROLLS = 20
         task.MAX_BUILDINGS = 3
         task._process_row.return_value = 0
@@ -87,6 +88,7 @@ class HomeHatchTaskTest(unittest.TestCase):
 
     def test_skips_penultimate_row_when_last_reaches_limit(self):
         task = MagicMock()
+        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.MAX_SCROLLS = 20
         task.MAX_BUILDINGS = 3
         task._process_row.side_effect = [1, 2]
@@ -96,6 +98,7 @@ class HomeHatchTaskTest(unittest.TestCase):
 
     def test_stops_after_three_matches(self):
         task = MagicMock()
+        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.MAX_SCROLLS = 20
         task.MAX_BUILDINGS = 3
         task._process_row.side_effect = [1, 2]

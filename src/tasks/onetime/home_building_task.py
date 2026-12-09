@@ -26,8 +26,8 @@ class HomeBuildingTask(BaseGameTask):
           └─ 未达到数量上限时，再处理倒数第二行
     """
 
-    ROW_BOUNDARIES = (0.0, 0.5, 1.0)
-    COLUMN_BOUNDARIES = (0.0, 0.25, 0.5, 0.75, 1.0)
+    ROW_BOUNDARIES = (0.20, 0.49, 0.78)
+    COLUMN_BOUNDARIES = (0.08, 0.26, 0.44, 0.62, 0.80)
     MAX_SCROLLS = 10
     MAX_BUILDINGS: int
     building_feature: FeatureList
@@ -54,14 +54,14 @@ class HomeBuildingTask(BaseGameTask):
         Returns:
             dict[tuple[int, int], Box]: 行列序号到匹配位置的映射。
         """
-        area = self.box_of_screen(0.08, top, 0.80, bottom)
+        area = self.box_of_screen(self.COLUMN_BOUNDARIES[0], top, self.COLUMN_BOUNDARIES[-1], bottom)
         stations: dict[tuple[int, int], Box] = {}
         # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
         for frame in self.loop(2, raise_if_time_out=False):
             for station in self.find_feature(self.building_feature, box=area, frame=frame, threshold=0.8):
                 x, y = station.center()
-                x_ratio = (x - area.x) / area.width
-                y_ratio = (y - area.y) / area.height
+                x_ratio = self.COLUMN_BOUNDARIES[0] + (x - area.x) / area.width * (self.COLUMN_BOUNDARIES[-1] - self.COLUMN_BOUNDARIES[0])
+                y_ratio = top + (y - area.y) / area.height * (bottom - top)
                 column = next((i for i, (left, right) in enumerate(zip(self.COLUMN_BOUNDARIES, self.COLUMN_BOUNDARIES[1:], strict=False))
                                if left <= x_ratio < right), None)
                 row = next((i for i, (top_edge, bottom_edge) in enumerate(zip(self.ROW_BOUNDARIES, self.ROW_BOUNDARIES[1:], strict=False))
@@ -114,7 +114,7 @@ class HomeBuildingTask(BaseGameTask):
         matched = 0
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"建筑扫描：检查第 {scroll_index + 1} 行")
-            matched += self._process_row(0.20, 0.78)
+            matched += self._process_row(self.ROW_BOUNDARIES[0], self.ROW_BOUNDARIES[-1])
             if matched >= self.MAX_BUILDINGS:
                 break
             reached_end = self._scroll_to_next_row_at_end()
@@ -122,7 +122,7 @@ class HomeBuildingTask(BaseGameTask):
                 reached_end = self._scroll_to_next_row_at_end()
             if reached_end:
                 self.logger.info("建筑扫描：列表已停止，检查最后两行")
-                self._process_row(0.20, 0.78)
+                self._process_row(self.ROW_BOUNDARIES[0], self.ROW_BOUNDARIES[-1])
                 break
         else:
             self.logger.warning(f"建筑扫描：达到 {self.MAX_SCROLLS} 次滚动上限")
