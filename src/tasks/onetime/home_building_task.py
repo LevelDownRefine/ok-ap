@@ -44,24 +44,20 @@ class HomeBuildingTask(BaseGameTask):
         """处理已打开的建筑，由子类实现。"""
         raise NotImplementedError
 
-    def _find_row_buildings(self, top: float, bottom: float) -> dict[tuple[int, int], Box]:
+    def _find_row_buildings(self) -> dict[tuple[int, int], Box]:
         """多帧识别两行建筑，并按行列去重。
-
-        Args:
-            top: 扫描区域上边界占屏幕高度的比例。
-            bottom: 扫描区域下边界占屏幕高度的比例。
 
         Returns:
             dict[tuple[int, int], Box]: 行列序号到匹配位置的映射。
         """
-        area = self.box_of_screen(self.COLUMN_BOUNDARIES[0], top, self.COLUMN_BOUNDARIES[-1], bottom)
+        area = self.box_of_screen(self.COLUMN_BOUNDARIES[0], self.ROW_BOUNDARIES[0], self.COLUMN_BOUNDARIES[-1], self.ROW_BOUNDARIES[-1])
         stations: dict[tuple[int, int], Box] = {}
         # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
         for frame in self.loop(2, raise_if_time_out=False):
             for station in self.find_feature(self.building_feature, box=area, frame=frame, threshold=0.8):
                 x, y = station.center()
                 x_ratio = self.COLUMN_BOUNDARIES[0] + (x - area.x) / area.width * (self.COLUMN_BOUNDARIES[-1] - self.COLUMN_BOUNDARIES[0])
-                y_ratio = top + (y - area.y) / area.height * (bottom - top)
+                y_ratio = self.ROW_BOUNDARIES[0] + (y - area.y) / area.height * (self.ROW_BOUNDARIES[-1] - self.ROW_BOUNDARIES[0])
                 column = next((i for i, (left, right) in enumerate(zip(self.COLUMN_BOUNDARIES, self.COLUMN_BOUNDARIES[1:], strict=False))
                                if left <= x_ratio < right), None)
                 row = next((i for i, (top_edge, bottom_edge) in enumerate(zip(self.ROW_BOUNDARIES, self.ROW_BOUNDARIES[1:], strict=False))
@@ -70,17 +66,13 @@ class HomeBuildingTask(BaseGameTask):
                     stations[row, column] = station
         return stations
 
-    def _process_row(self, top: float, bottom: float) -> int:
+    def _process_row(self) -> int:
         """查找并处理指定纵向区域中两行的建筑。
-
-        Args:
-            top: 扫描区域上边界占屏幕高度的比例。
-            bottom: 扫描区域下边界占屏幕高度的比例。
 
         Returns:
             int: 区域内识别并处理的建筑数量。
         """
-        stations = self._find_row_buildings(top, bottom)
+        stations = self._find_row_buildings()
         for (row, column), station in sorted(stations.items()):
             self.wait_until(
                 self.is_building_open,
@@ -88,7 +80,7 @@ class HomeBuildingTask(BaseGameTask):
                 raise_if_not_found=True,
                 pre_action=lambda station=station: self.click_box(station, after_sleep=1),
             )
-            self.logger.info(f"建筑扫描：扫描区 {top:.2f}–{bottom:.2f} 第 {row + 1} 行第 {column + 1} 列发现建筑")
+            self.logger.info(f"建筑扫描：第 {row + 1} 行第 {column + 1} 列发现建筑")
             self.process_building()
             self.send_key("esc", after_sleep=1)
             self.ui_ensure(page_home_building)
@@ -114,7 +106,7 @@ class HomeBuildingTask(BaseGameTask):
         matched = 0
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"建筑扫描：检查第 {scroll_index + 1} 行")
-            matched += self._process_row(self.ROW_BOUNDARIES[0], self.ROW_BOUNDARIES[-1])
+            matched += self._process_row()
             if matched >= self.MAX_BUILDINGS:
                 break
             reached_end = self._scroll_to_next_row_at_end()
@@ -122,7 +114,7 @@ class HomeBuildingTask(BaseGameTask):
                 reached_end = self._scroll_to_next_row_at_end()
             if reached_end:
                 self.logger.info("建筑扫描：列表已停止，检查最后两行")
-                self._process_row(self.ROW_BOUNDARIES[0], self.ROW_BOUNDARIES[-1])
+                self._process_row()
                 break
         else:
             self.logger.warning(f"建筑扫描：达到 {self.MAX_SCROLLS} 次滚动上限")
