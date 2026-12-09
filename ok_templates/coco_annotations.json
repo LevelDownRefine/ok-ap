@@ -1337,6 +1337,19 @@
       ],
       "area": 10815.0,
       "iscrowd": 0
+    },
+    {
+      "id": 123,
+      "image_id": 78,
+      "category_id": 85,
+      "bbox": [
+        935,
+        457,
+        130,
+        109
+      ],
+      "area": 14170,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -1712,6 +1725,11 @@
     {
       "id": 84,
       "name": "home_building_alchemy",
+      "supercategory": "features"
+    },
+    {
+      "id": 85,
+      "name": "home_building_workshop",
       "supercategory": "features"
     }
   ]
