@@ -61,8 +61,6 @@ class HomeBuildingTask(BaseGameTask):
                 row = int((station.center()[1] - area.y) * 2 / area.height)
                 if 0 <= column < 4 and 0 <= row < 2 and (row, column) not in stations:
                     stations[row, column] = station
-            if len(stations) == 8:
-                break
         return stations
 
     def _process_row(self, top: float, bottom: float) -> int:
