@@ -35,8 +35,8 @@ class HomeHatchTaskTest(unittest.TestCase):
         third = Box(470, 20, 10, 10)
         task.loop.return_value = ["frame1", "frame2"]
         task.find_feature.side_effect = [[first], [repeated, third]]
-        task._find_row_buildings.side_effect = lambda top, bottom: HomeBuildingTask._find_row_buildings(
-            task, top, bottom
+        task._find_row_buildings.side_effect = lambda top, bottom, rows: HomeBuildingTask._find_row_buildings(
+            task, top, bottom, rows
         )
         self.assertEqual(HomeBuildingTask._process_row(task, 0.14, 0.43), 2)
         self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
@@ -54,7 +54,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         upper = Box(100, 200, 20, 20)
         lower = Box(100, 500, 20, 20)
         task.find_feature.side_effect = [[upper, lower], [upper, lower]]
-        result = HomeBuildingTask._find_row_buildings(task, 0.14, 0.72)
+        result = HomeBuildingTask._find_row_buildings(task, 0.14, 0.72, rows=2)
         self.assertEqual(result, {(0, 0): upper, (1, 0): lower})
 
     def test_bottom_scans_remaining_rows_once(self):
@@ -64,7 +64,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._process_row.return_value = 0
         task._scroll_to_next_row_at_end.return_value = True
         HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.72), call(0.25, 0.78)])
+        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.72, rows=2), call(0.54, 0.78), call(0.25, 0.49)])
         task._scroll_to_next_row_at_end.assert_called_once_with()
 
     def test_skips_penultimate_row_when_last_reaches_limit(self):
@@ -74,7 +74,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._process_row.side_effect = [1, 2]
         task._scroll_to_next_row_at_end.return_value = True
         HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.72), call(0.25, 0.78)])
+        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.72, rows=2), call(0.54, 0.78)])
 
     def test_stops_after_three_matches(self):
         task = MagicMock()
