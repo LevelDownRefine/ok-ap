@@ -89,7 +89,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._process_row.return_value = 0
         task._scroll_to_next_row_at_end.return_value = True
         HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call(), call()])
+        self.assertEqual(task._process_row.call_args_list, [call()])
         task._scroll_to_next_row_at_end.assert_called_once_with()
 
     def test_skips_penultimate_row_when_last_reaches_limit(self):
@@ -100,7 +100,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task.MAX_SCROLLS = 20
         task.MAX_BUILDINGS = 3
         task._process_row.side_effect = [1, 2]
-        task._scroll_to_next_row_at_end.return_value = True
+        task._scroll_to_next_row_at_end.side_effect = [False, True]
         HomeBuildingTask.run(task)
         self.assertEqual(task._process_row.call_args_list, [call(), call()])
 

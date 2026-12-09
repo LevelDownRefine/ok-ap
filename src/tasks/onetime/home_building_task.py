@@ -23,9 +23,7 @@ class HomeBuildingTask(BaseGameTask):
        │  └─ 返回建筑管理
        ├─ 累计达到目标建筑数量上限则结束
        ├─ 向下滚动两次，每次一行
-       └─ 到达列表末尾后
-          ├─ 先处理最后一行
-          └─ 未达到数量上限时，再处理倒数第二行
+       └─ 到达列表末尾后结束扫描
     """
 
     ROW_COUNT: Final = 2
@@ -105,18 +103,16 @@ class HomeBuildingTask(BaseGameTask):
         self.wait_click_feature(FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=1)
         self.ui_ensure(page_home_building)
         matched = 0
+        last_view = False
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"建筑扫描：检查第 {scroll_index + 1} 行")
             matched += self._process_row()
-            if matched >= self.MAX_BUILDINGS:
+            if matched >= self.MAX_BUILDINGS or last_view:
                 break
-            reached_end = self._scroll_to_next_row_at_end()
-            if not reached_end:
-                reached_end = self._scroll_to_next_row_at_end()
-            if reached_end:
-                self.logger.info("建筑扫描：列表已停止，检查最后两行")
-                self._process_row()
+            if self._scroll_to_next_row_at_end():
+                self.logger.info("建筑扫描：列表已停止")
                 break
+            last_view = self._scroll_to_next_row_at_end()
         else:
             self.logger.warning(f"建筑扫描：达到 {self.MAX_SCROLLS} 次滚动上限")
         self.ui_ensure(page_main)
