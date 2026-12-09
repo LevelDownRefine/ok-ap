@@ -1,5 +1,7 @@
 """家园建筑列表扫描与任务基类。"""
 
+from typing import Final
+
 from ok.feature.Box import Box
 
 from src.core.base_game_task import BaseGameTask
@@ -26,9 +28,11 @@ class HomeBuildingTask(BaseGameTask):
           └─ 未达到数量上限时，再处理倒数第二行
     """
 
-    ROW_BOUNDARIES = (0.20, 0.78)
-    COLUMN_BOUNDARIES = (0.08, 0.80)
-    MAX_SCROLLS = 10
+    ROW_COUNT: Final = 2
+    COLUMN_COUNT: Final = 4
+    ROW_BOUNDARIES: Final = (0.20, 0.78)
+    COLUMN_BOUNDARIES: Final = (0.08, 0.80)
+    MAX_SCROLLS: Final = 10
     MAX_BUILDINGS: int
     building_feature: FeatureList
 
@@ -57,9 +61,9 @@ class HomeBuildingTask(BaseGameTask):
         # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
         for frame in self.loop(2, raise_if_time_out=False):
             for station in self.find_feature(self.building_feature, box=area, frame=frame, threshold=0.8):
-                column = int((station.center()[0] - area.x) * 4 / area.width)
-                row = int((station.center()[1] - area.y) * 2 / area.height)
-                if 0 <= column < 4 and 0 <= row < 2 and (row, column) not in stations:
+                column = int((station.center()[0] - area.x) * self.COLUMN_COUNT / area.width)
+                row = int((station.center()[1] - area.y) * self.ROW_COUNT / area.height)
+                if 0 <= column < self.COLUMN_COUNT and 0 <= row < self.ROW_COUNT and (row, column) not in stations:
                     stations[row, column] = station
         return stations
 

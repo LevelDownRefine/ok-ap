@@ -29,6 +29,8 @@ class HomeHatchTaskTest(unittest.TestCase):
         from ok.feature.Box import Box
 
         task = MagicMock()
+        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
+        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
         task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.COLUMN_BOUNDARIES = HomeBuildingTask.COLUMN_BOUNDARIES
         task.box_of_screen.return_value = Box(80, 14, 720, 29)
@@ -49,6 +51,8 @@ class HomeHatchTaskTest(unittest.TestCase):
         from ok.feature.Box import Box
 
         task = MagicMock()
+        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
+        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
         task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.COLUMN_BOUNDARIES = HomeBuildingTask.COLUMN_BOUNDARIES
         task.box_of_screen.return_value = Box(80, 140, 720, 580)
@@ -63,6 +67,8 @@ class HomeHatchTaskTest(unittest.TestCase):
         from ok.feature.Box import Box
 
         task = MagicMock()
+        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
+        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
         task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.COLUMN_BOUNDARIES = HomeBuildingTask.COLUMN_BOUNDARIES
         task.box_of_screen.return_value = Box(154, 270, 1382, 572)
@@ -75,6 +81,8 @@ class HomeHatchTaskTest(unittest.TestCase):
 
     def test_bottom_scans_remaining_rows_once(self):
         task = MagicMock()
+        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
+        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
         task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.MAX_SCROLLS = 20
         task.MAX_BUILDINGS = 3
@@ -86,6 +94,8 @@ class HomeHatchTaskTest(unittest.TestCase):
 
     def test_skips_penultimate_row_when_last_reaches_limit(self):
         task = MagicMock()
+        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
+        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
         task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.MAX_SCROLLS = 20
         task.MAX_BUILDINGS = 3
@@ -96,6 +106,8 @@ class HomeHatchTaskTest(unittest.TestCase):
 
     def test_stops_after_three_matches(self):
         task = MagicMock()
+        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
+        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
         task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.MAX_SCROLLS = 20
         task.MAX_BUILDINGS = 3
