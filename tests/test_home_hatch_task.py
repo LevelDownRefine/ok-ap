@@ -85,7 +85,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
         task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.MAX_SCROLLS = 20
-        task.MAX_BUILDINGS = 5
+        task.MAX_BUILDINGS = 3
         task._process_row.return_value = 0
         task._scroll_to_next_row_at_end.return_value = True
         HomeBuildingTask.run(task)
@@ -98,20 +98,20 @@ class HomeHatchTaskTest(unittest.TestCase):
         task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
         task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.MAX_SCROLLS = 20
-        task.MAX_BUILDINGS = 5
+        task.MAX_BUILDINGS = 3
         task._process_row.side_effect = [1, 2]
         task._scroll_to_next_row_at_end.side_effect = [False, True]
         HomeBuildingTask.run(task)
         self.assertEqual(task._process_row.call_args_list, [call(), call()])
 
-    def test_stops_after_five_matches(self):
+    def test_stops_after_three_matches(self):
         task = MagicMock()
         task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
         task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
         task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
         task.MAX_SCROLLS = 20
-        task.MAX_BUILDINGS = 5
-        task._process_row.side_effect = [2, 3]
+        task.MAX_BUILDINGS = 3
+        task._process_row.side_effect = [1, 2]
         task._scroll_to_next_row_at_end.return_value = False
         HomeBuildingTask.run(task)
         self.assertEqual(task._process_row.call_count, 2)

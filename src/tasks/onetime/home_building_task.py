@@ -30,7 +30,7 @@ class HomeBuildingTask(BaseGameTask):
     COLUMN_COUNT: Final = 4
     ROW_BOUNDARIES: Final = (0.20, 0.78)
     COLUMN_BOUNDARIES: Final = (0.08, 0.80)
-    MAX_SCROLLS: Final = 10
+    MAX_SCROLLS: Final = 5
     MAX_BUILDINGS: int
     building_feature: FeatureList
 
