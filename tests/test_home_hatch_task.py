@@ -29,6 +29,8 @@ class HomeHatchTaskTest(unittest.TestCase):
         from ok.feature.Box import Box
 
         task = MagicMock()
+        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
+        task.COLUMN_BOUNDARIES = HomeBuildingTask.COLUMN_BOUNDARIES
         task.box_of_screen.return_value = Box(80, 14, 720, 29)
         first = Box(100, 20, 10, 10)
         repeated = Box(105, 20, 10, 10)
@@ -49,6 +51,8 @@ class HomeHatchTaskTest(unittest.TestCase):
         from ok.feature.Box import Box
 
         task = MagicMock()
+        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
+        task.COLUMN_BOUNDARIES = HomeBuildingTask.COLUMN_BOUNDARIES
         task.box_of_screen.return_value = Box(80, 140, 720, 580)
         task.loop.return_value = ["frame1", "frame2"]
         upper = Box(100, 200, 20, 20)
@@ -61,6 +65,8 @@ class HomeHatchTaskTest(unittest.TestCase):
         from ok.feature.Box import Box
 
         task = MagicMock()
+        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
+        task.COLUMN_BOUNDARIES = HomeBuildingTask.COLUMN_BOUNDARIES
         task.box_of_screen.return_value = Box(154, 270, 1382, 572)
         task.loop.return_value = ["frame"]
         upper = [Box(x, 410, 60, 60) for x in (270, 617, 964, 1311)]

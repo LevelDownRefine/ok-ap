@@ -26,6 +26,8 @@ class HomeBuildingTask(BaseGameTask):
           └─ 未达到数量上限时，再处理倒数第二行
     """
 
+    ROW_BOUNDARIES = (0.0, 0.5, 1.0)
+    COLUMN_BOUNDARIES = (0.0, 0.25, 0.5, 0.75, 1.0)
     MAX_SCROLLS = 10
     MAX_BUILDINGS: int
     building_feature: FeatureList
@@ -57,9 +59,14 @@ class HomeBuildingTask(BaseGameTask):
         # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
         for frame in self.loop(2, raise_if_time_out=False):
             for station in self.find_feature(self.building_feature, box=area, frame=frame, threshold=0.8):
-                column = int((station.center()[0] - area.x) * 4 / area.width)
-                row = int((station.center()[1] - area.y) * 2 / area.height)
-                if 0 <= column < 4 and 0 <= row < 2 and (row, column) not in stations:
+                x, y = station.center()
+                x_ratio = (x - area.x) / area.width
+                y_ratio = (y - area.y) / area.height
+                column = next((i for i, (left, right) in enumerate(zip(self.COLUMN_BOUNDARIES, self.COLUMN_BOUNDARIES[1:], strict=False))
+                               if left <= x_ratio < right), None)
+                row = next((i for i, (top_edge, bottom_edge) in enumerate(zip(self.ROW_BOUNDARIES, self.ROW_BOUNDARIES[1:], strict=False))
+                            if top_edge <= y_ratio < bottom_edge), None)
+                if column is not None and row is not None and (row, column) not in stations:
                     stations[row, column] = station
         return stations
 
