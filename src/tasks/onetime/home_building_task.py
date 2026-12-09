@@ -22,7 +22,7 @@ class HomeBuildingTask(BaseGameTask):
        │  ├─ 调用子类处理建筑
        │  └─ 返回建筑管理
        ├─ 累计达到目标建筑数量上限则结束
-       ├─ 向下滚动两次，每次一行
+       ├─ 向下滚动两行
        └─ 到达列表末尾后结束扫描
     """
 
@@ -86,14 +86,14 @@ class HomeBuildingTask(BaseGameTask):
         return len(stations)
 
     def _scroll_to_next_row_at_end(self) -> bool:
-        """向下滚动一行，并判断列表是否已到末尾。
+        """向下滚动两行，并判断列表是否已到末尾。
 
         Returns:
             bool: 滚动前后的列表画面近似不变时返回 True。
         """
         area = self.box_of_screen(0.0880, 0.1213, 0.7995, 0.8694)
         before = perceptual_hash(area.crop_frame(self.next_frame()))
-        self.scroll_relative(0.5, 0.5, -9, after_sleep=0.2)
+        self.scroll_relative(0.5, 0.5, -18, after_sleep=0.2)
         after = perceptual_hash(area.crop_frame(self.next_frame()))
         return hamming_distance(before, after) <= 3
 
@@ -103,16 +103,14 @@ class HomeBuildingTask(BaseGameTask):
         self.wait_click_feature(FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=1)
         self.ui_ensure(page_home_building)
         matched = 0
-        last_view = False
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"建筑扫描：检查第 {scroll_index + 1} 行")
             matched += self._process_row()
-            if matched >= self.MAX_BUILDINGS or last_view:
+            if matched >= self.MAX_BUILDINGS:
                 break
             if self._scroll_to_next_row_at_end():
                 self.logger.info("建筑扫描：列表已停止")
                 break
-            last_view = self._scroll_to_next_row_at_end()
         else:
             self.logger.warning(f"建筑扫描：达到 {self.MAX_SCROLLS} 次滚动上限")
         self.ui_ensure(page_main)

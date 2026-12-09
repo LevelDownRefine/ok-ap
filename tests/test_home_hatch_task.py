@@ -115,7 +115,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._scroll_to_next_row_at_end.return_value = False
         HomeBuildingTask.run(task)
         self.assertEqual(task._process_row.call_count, 2)
-        self.assertEqual(task._scroll_to_next_row_at_end.call_count, 2)
+        task._scroll_to_next_row_at_end.assert_called_once_with()
 
     def test_claim_stops_after_four(self):
         task = MagicMock()
