@@ -45,6 +45,18 @@ class HomeHatchTaskTest(unittest.TestCase):
         self.assertEqual(task.click_box.call_args_list, [call(first, after_sleep=1), call(third, after_sleep=1)])
         self.assertEqual(task.process_building.call_count, 2)
 
+    def test_two_rows_in_same_column_are_distinct(self):
+        from ok.feature.Box import Box
+
+        task = MagicMock()
+        task.box_of_screen.return_value = Box(80, 140, 720, 580)
+        task.loop.return_value = ["frame1", "frame2"]
+        upper = Box(100, 200, 20, 20)
+        lower = Box(100, 500, 20, 20)
+        task.find_feature.side_effect = [[upper, lower], [upper, lower]]
+        result = HomeBuildingTask._find_row_buildings(task, 0.14, 0.72)
+        self.assertEqual(result, {(0, 0): upper, (1, 0): lower})
+
     def test_bottom_scans_remaining_rows_once(self):
         task = MagicMock()
         task.MAX_SCROLLS = 20
@@ -52,7 +64,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._process_row.return_value = 0
         task._scroll_to_next_row_at_end.return_value = True
         HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.43), call(0.54, 0.78), call(0.25, 0.49)])
+        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.72), call(0.25, 0.78)])
         task._scroll_to_next_row_at_end.assert_called_once_with()
 
     def test_skips_penultimate_row_when_last_reaches_limit(self):
@@ -62,7 +74,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._process_row.side_effect = [1, 2]
         task._scroll_to_next_row_at_end.return_value = True
         HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.43), call(0.54, 0.78)])
+        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.72), call(0.25, 0.78)])
 
     def test_stops_after_three_matches(self):
         task = MagicMock()
@@ -72,7 +84,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._scroll_to_next_row_at_end.return_value = False
         HomeBuildingTask.run(task)
         self.assertEqual(task._process_row.call_count, 2)
-        task._scroll_to_next_row_at_end.assert_called_once_with()
+        self.assertEqual(task._scroll_to_next_row_at_end.call_count, 2)
 
     def test_claim_stops_after_four(self):
         task = MagicMock()
