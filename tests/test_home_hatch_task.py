@@ -29,8 +29,6 @@ class HomeHatchTaskTest(unittest.TestCase):
         from ok.feature.Box import Box
 
         task = MagicMock()
-        task.width, task.height = 1000, 100
-        task.COLUMN_WIDTH, task.ROW_HEIGHT, task.COLUMN_COUNT = 0.18, 0.29, 4
         task.box_of_screen.return_value = Box(80, 14, 720, 29)
         first = Box(100, 20, 10, 10)
         repeated = Box(105, 20, 10, 10)
@@ -40,7 +38,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._find_row_buildings.side_effect = lambda top, bottom: HomeBuildingTask._find_row_buildings(
             task, top, bottom
         )
-        self.assertEqual(HomeBuildingTask._process_row(task, 0.14, 1), 2)
+        self.assertEqual(HomeBuildingTask._process_row(task, 0.14, 0.43), 2)
         self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
         for entry in task.wait_until.call_args_list:
             entry.kwargs["pre_action"]()
@@ -51,28 +49,24 @@ class HomeHatchTaskTest(unittest.TestCase):
         from ok.feature.Box import Box
 
         task = MagicMock()
-        task.width, task.height = 1000, 1000
-        task.COLUMN_WIDTH, task.ROW_HEIGHT, task.COLUMN_COUNT = 0.18, 0.29, 4
         task.box_of_screen.return_value = Box(80, 140, 720, 580)
         task.loop.return_value = ["frame1", "frame2"]
         upper = Box(100, 200, 20, 20)
         lower = Box(100, 500, 20, 20)
         task.find_feature.side_effect = [[upper, lower], [upper, lower]]
-        result = HomeBuildingTask._find_row_buildings(task, 0.14, 2)
+        result = HomeBuildingTask._find_row_buildings(task, 0.14, 0.72)
         self.assertEqual(result, {(0, 0): upper, (1, 0): lower})
 
     def test_bottom_two_rows_allow_empty_last_cell(self):
         from ok.feature.Box import Box
 
         task = MagicMock()
-        task.width, task.height = 1920, 1080
-        task.COLUMN_WIDTH, task.ROW_HEIGHT, task.COLUMN_COUNT = 0.18, 0.29, 4
-        task.box_of_screen.return_value = Box(154, 270, 1382, 626)
+        task.box_of_screen.return_value = Box(154, 270, 1382, 572)
         task.loop.return_value = ["frame"]
         upper = [Box(x, 410, 60, 60) for x in (270, 617, 964, 1311)]
         lower = [Box(x, 710, 60, 60) for x in (270, 617, 964)]
         task.find_feature.return_value = upper + lower
-        result = HomeBuildingTask._find_row_buildings(task, 0.25, 2)
+        result = HomeBuildingTask._find_row_buildings(task, 0.25, 0.78)
         self.assertEqual(set(result), {(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2)})
 
     def test_bottom_scans_remaining_rows_once(self):
@@ -82,7 +76,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._process_row.return_value = 0
         task._scroll_to_next_row_at_end.return_value = True
         HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call(0.14, 2), call(0.54, 1), call(0.25, 1)])
+        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.72), call(0.25, 0.78)])
         task._scroll_to_next_row_at_end.assert_called_once_with()
 
     def test_skips_penultimate_row_when_last_reaches_limit(self):
@@ -92,7 +86,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._process_row.side_effect = [1, 2]
         task._scroll_to_next_row_at_end.return_value = True
         HomeBuildingTask.run(task)
-        self.assertEqual(task._process_row.call_args_list, [call(0.14, 2), call(0.54, 1)])
+        self.assertEqual(task._process_row.call_args_list, [call(0.14, 0.72), call(0.25, 0.78)])
 
     def test_stops_after_three_matches(self):
         task = MagicMock()
