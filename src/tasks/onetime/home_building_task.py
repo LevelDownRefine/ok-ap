@@ -72,7 +72,7 @@ class HomeBuildingTask(BaseGameTask):
             int: 区域内识别并处理的建筑数量。
         """
         stations = self._find_row_buildings()
-        for (row, column), station in sorted(stations.items()):
+        for (row, column), station in sorted(stations.items(), reverse=True):
             self.wait_until(
                 self.is_building_open,
                 time_out=10,

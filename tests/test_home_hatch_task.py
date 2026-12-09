@@ -44,7 +44,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         self.assertEqual([entry.kwargs["frame"] for entry in task.find_feature.call_args_list], ["frame1", "frame2"])
         for entry in task.wait_until.call_args_list:
             entry.kwargs["pre_action"]()
-        self.assertEqual(task.click_box.call_args_list, [call(first, after_sleep=1), call(third, after_sleep=1)])
+        self.assertEqual(task.click_box.call_args_list, [call(third, after_sleep=1), call(first, after_sleep=1)])
         self.assertEqual(task.process_building.call_count, 2)
 
     def test_two_rows_in_same_column_are_distinct(self):
