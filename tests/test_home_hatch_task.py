@@ -57,6 +57,18 @@ class HomeHatchTaskTest(unittest.TestCase):
         result = HomeBuildingTask._find_row_buildings(task, 0.14, 0.72)
         self.assertEqual(result, {(0, 0): upper, (1, 0): lower})
 
+    def test_bottom_two_rows_allow_empty_last_cell(self):
+        from ok.feature.Box import Box
+
+        task = MagicMock()
+        task.box_of_screen.return_value = Box(154, 270, 1382, 572)
+        task.loop.return_value = ["frame"]
+        upper = [Box(x, 410, 60, 60) for x in (270, 617, 964, 1311)]
+        lower = [Box(x, 710, 60, 60) for x in (270, 617, 964)]
+        task.find_feature.return_value = upper + lower
+        result = HomeBuildingTask._find_row_buildings(task, 0.25, 0.78)
+        self.assertEqual(set(result), {(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2)})
+
     def test_bottom_scans_remaining_rows_once(self):
         task = MagicMock()
         task.MAX_SCROLLS = 20
