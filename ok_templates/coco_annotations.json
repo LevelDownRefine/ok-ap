@@ -341,6 +341,12 @@
       "file_name": "home_buildings_idle.png",
       "width": 1920,
       "height": 1080
+    },
+    {
+      "id": 79,
+      "file_name": "home_hatch_list.png",
+      "width": 2560,
+      "height": 1440
     }
   ],
   "annotations": [
@@ -1177,19 +1183,6 @@
       "iscrowd": 0
     },
     {
-      "id": 108,
-      "image_id": 78,
-      "category_id": 70,
-      "bbox": [
-        270,
-        184,
-        78,
-        70
-      ],
-      "area": 5460,
-      "iscrowd": 0
-    },
-    {
       "id": 110,
       "image_id": 78,
       "category_id": 75,
@@ -1330,6 +1323,19 @@
         67
       ],
       "area": 7504,
+      "iscrowd": 0
+    },
+    {
+      "id": 122,
+      "image_id": 79,
+      "category_id": 70,
+      "bbox": [
+        1284.0,
+        847.0,
+        105.0,
+        103.0
+      ],
+      "area": 10815.0,
       "iscrowd": 0
     }
   ],
