@@ -689,19 +689,6 @@
       "iscrowd": 0
     },
     {
-      "id": 37,
-      "image_id": 36,
-      "category_id": 31,
-      "bbox": [
-        1534,
-        933,
-        20,
-        21
-      ],
-      "area": 420,
-      "iscrowd": 0
-    },
-    {
       "id": 39,
       "image_id": 38,
       "category_id": 33,
@@ -725,19 +712,6 @@
         24
       ],
       "area": 576,
-      "iscrowd": 0
-    },
-    {
-      "id": 42,
-      "image_id": 41,
-      "category_id": 36,
-      "bbox": [
-        1261,
-        932,
-        20,
-        21
-      ],
-      "area": 420,
       "iscrowd": 0
     },
     {
@@ -1488,11 +1462,6 @@
       "supercategory": ""
     },
     {
-      "id": 31,
-      "name": "commission_button_start_commission",
-      "supercategory": ""
-    },
-    {
       "id": 33,
       "name": "auto_combat_check",
       "supercategory": ""
@@ -1500,11 +1469,6 @@
     {
       "id": 34,
       "name": "auto_combat_setting",
-      "supercategory": ""
-    },
-    {
-      "id": 36,
-      "name": "combat_button_return",
       "supercategory": ""
     },
     {

@@ -20,8 +20,6 @@ class FeatureList(str, Enum):
     char_button = 'char_button'
     claim_popup = 'claim_popup'
     close_button = 'close_button'
-    combat_button_return = 'combat_button_return'
-    commission_button_start_commission = 'commission_button_start_commission'
     commission_check = 'commission_check'
     commission_daily_boss_check = 'commission_daily_boss_check'
     commission_daily_equipment_check = 'commission_daily_equipment_check'
