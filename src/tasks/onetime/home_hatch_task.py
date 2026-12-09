@@ -17,7 +17,7 @@ class HomeHatchTask(HomeBuildingTask):
     """
 
     MAX_CLAIMS = 4
-    MAX_BUILDINGS = 3
+    MAX_BUILDINGS = 5
     building_feature = FeatureList.home_hatch_station
 
     def __init__(self, *args, **kwargs):

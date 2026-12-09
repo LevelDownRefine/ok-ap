@@ -106,10 +106,8 @@ class HomeBuildingTask(BaseGameTask):
         for scroll_index in range(self.MAX_SCROLLS):
             self.logger.info(f"建筑扫描：检查第 {scroll_index * self.ROW_COUNT + 1} 行起的两行")
             matched += self._process_row()
-            if matched >= self.MAX_BUILDINGS:
-                break
-            if self._scroll_to_next_row_at_end():
-                self.logger.info("建筑扫描：列表已停止")
+            if matched >= self.MAX_BUILDINGS or self._scroll_to_next_row_at_end():
+                self.logger.info("建筑扫描：结束")
                 break
         else:
             self.logger.warning(f"建筑扫描：达到 {self.MAX_SCROLLS} 次滚动上限")
