@@ -1,7 +1,5 @@
 """家园建筑列表扫描与任务基类。"""
 
-from bisect import bisect_right
-
 from ok.feature.Box import Box
 
 from src.core.base_game_task import BaseGameTask
@@ -28,8 +26,8 @@ class HomeBuildingTask(BaseGameTask):
           └─ 未达到数量上限时，再处理倒数第二行
     """
 
-    ROW_BOUNDARIES = (0.20, 0.49, 0.78)
-    COLUMN_BOUNDARIES = (0.08, 0.26, 0.44, 0.62, 0.80)
+    ROW_BOUNDARIES = (0.20, 0.78)
+    COLUMN_BOUNDARIES = (0.08, 0.80)
     MAX_SCROLLS = 10
     MAX_BUILDINGS: int
     building_feature: FeatureList
@@ -59,17 +57,10 @@ class HomeBuildingTask(BaseGameTask):
         # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
         for frame in self.loop(2, raise_if_time_out=False):
             for station in self.find_feature(self.building_feature, box=area, frame=frame, threshold=0.8):
-                x, y = station.center()
-                x_ratio = self.COLUMN_BOUNDARIES[0] + (x - area.x) / area.width * (
-                    self.COLUMN_BOUNDARIES[-1] - self.COLUMN_BOUNDARIES[0]
-                )
-                y_ratio = self.ROW_BOUNDARIES[0] + (y - area.y) / area.height * (
-                    self.ROW_BOUNDARIES[-1] - self.ROW_BOUNDARIES[0]
-                )
-                column = bisect_right(self.COLUMN_BOUNDARIES, x_ratio) - 1
-                row = bisect_right(self.ROW_BOUNDARIES, y_ratio) - 1
-                if 0 <= column < 4 and 0 <= row < 2:
-                    stations.setdefault((row, column), station)
+                column = int((station.center()[0] - area.x) * 4 / area.width)
+                row = int((station.center()[1] - area.y) * 2 / area.height)
+                if 0 <= column < 4 and 0 <= row < 2 and (row, column) not in stations:
+                    stations[row, column] = station
         return stations
 
     def _process_row(self) -> int:
