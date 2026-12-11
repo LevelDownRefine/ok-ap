@@ -305,23 +305,16 @@ class HomeMillTask(HomeBuildingTask):
             )
         )
 
-    def _wait_idle_count(self, accept_idle=None, *, settle_time: float = 0):
-        matched_since = None
+    def _wait_idle_count(self):
         for frame in self.loop(5, raise_if_time_out=False):
-            free = self._count_idle_slots(frame) if self._in_mill(frame) else None
-            if free is None or (accept_idle is not None and not accept_idle(free)):
-                matched_since = None
-            elif settle_time == 0:
-                return free
-            else:
-                now = self.active_time()
-                if matched_since is None:
-                    matched_since = now
-                elif now - matched_since >= settle_time:
-                    return free
+            if self._in_mill(frame):
+                free = self._count_idle_slots(frame)
+                if free is not None:
+                    break
             self.sleep(0.15)
-        # 点击结果不明时不能重发，避免重复消耗原料。
-        raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
+        else:
+            raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
+        return free
 
     def _collect(self):
         self._wait_click_claim(self.box_of_screen(*_FIRST_CLAIM_BOX))
@@ -375,7 +368,13 @@ class HomeMillTask(HomeBuildingTask):
         else:
             return False
         self._tap(*_START_BUTTON)
-        self._wait_idle_count(lambda count: count == free - 1, settle_time=1)
+        # 连续命中 1 秒后才确认，避免单帧漏检被误判为排产成功。
+        if not self.wait_until(
+            lambda: self._in_mill(self.frame) and self._count_idle_slots(self.frame) == free - 1,
+            time_out=5,
+            settle_time=1,
+        ):
+            raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
         return True
 
     def _recipe_error(self, key):

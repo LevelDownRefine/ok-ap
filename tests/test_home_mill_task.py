@@ -295,14 +295,6 @@ class MillProductionTests(unittest.TestCase):
         self.assertFalse(task._produce_one("product_salt", 4))
         self.assertNotIn(call(*mill._START_BUTTON), task.click.call_args_list)
 
-    def test_idle_count_confirmation_rejects_one_frame_miss(self):
-        task = self.task
-        task.loop.return_value = [self.frame, self.frame]
-        task.active_time = Mock(return_value=0)
-        task._count_idle_slots = Mock(side_effect=[3, 4])
-        with self.assertRaises(RuntimeError):
-            task._wait_idle_count(lambda count: count == 3, settle_time=1)
-
     def test_unconfirmed_start_is_not_repeated_or_counted(self):
         task = self.task
         task._find_recipe = Mock(return_value=Box(510, 250, 22, 22))
@@ -311,7 +303,8 @@ class MillProductionTests(unittest.TestCase):
         task._detail_matches = Mock(return_value=True)
         task._ingredient_amounts = Mock(return_value=(20, 1))
         task._quantity = Mock(side_effect=[1, 1, 20])
-        task._count_idle_slots = Mock(side_effect=[ALL_IDLE, None])
+        task._count_idle_slots = Mock(return_value=ALL_IDLE)
+        task.wait_until = Mock(return_value=False)
         with self.assertRaises(RuntimeError):
             task._produce(["product_salt"], 4)
         self.assertEqual(task.click.call_args_list.count(call(*mill._START_BUTTON)), 1)
@@ -326,12 +319,13 @@ class MillProductionTests(unittest.TestCase):
         task._unit_ingredient = Mock(return_value=(2, 1))
         task._count_idle_slots = Mock(side_effect=[ALL_IDLE, 3])
         task.ocr.return_value = [Box(1450, 820, 20, 22, name="2")]
-        task.loop.return_value = [self.frame, self.frame]
-        task.active_time = Mock(side_effect=[0, 1])
-        task._count_idle_slots.side_effect = [ALL_IDLE, 3, 3]
+        task._count_idle_slots.side_effect = [ALL_IDLE, 3]
+        task.executor.frame = self.frame
+        task.wait_until = Mock(side_effect=lambda condition, **kwargs: condition())
         self.assertTrue(task._produce_one("product_salt", 4))
         self.assertIn(call(*mill._QUANTITY_MAX), task.click.call_args_list)
         self.assertEqual(task.click.call_args_list[-1], call(*mill._START_BUTTON))
+        self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 5, "settle_time": 1})
 
     def test_max_preview_requires_two_units(self):
         task = self.task
@@ -341,7 +335,7 @@ class MillProductionTests(unittest.TestCase):
         task._detail_matches = Mock(return_value=True)
         task._unit_ingredient = Mock()
         task._count_idle_slots = Mock(return_value=4)
-        task._wait_idle_count = Mock()
+        task.wait_until = Mock(return_value=True)
         for quantity, owned, expected in (
             (100, 300, True),
             (5, 16, True),
