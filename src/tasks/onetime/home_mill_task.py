@@ -334,7 +334,9 @@ class HomeMillTask(HomeBuildingTask):
                 return free
             updated = self._wait_idle_count(lambda count: count > free, settle_time=1, raise_on_timeout=False)
             if updated is not None:
+                self.logger.info(f"磨坊领取已确认，空位 {free} → {updated}")
                 return updated
+            self.logger.info(f"磨坊第 {attempt + 1} 次领取未确认，领取前有 {free} 个空位")
         raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
 
     def _produce(self, keys, free):
@@ -371,6 +373,7 @@ class HomeMillTask(HomeBuildingTask):
             return False
         self._tap(*_QUANTITY_MAX)
         self.sleep(0.3)
+        quantity = None
         for frame in self.loop(3, raise_if_time_out=False):
             if self._in_mill(frame) and self._detail_matches(frame, key) and self._count_idle_slots(frame) == free:
                 quantity = self._quantity(frame)
@@ -378,7 +381,9 @@ class HomeMillTask(HomeBuildingTask):
                     break
             self.sleep(0.15)
         else:
+            self.logger.info(f"磨坊跳过 {key}，MAX 后未确认可排产，最后读到的数量为 {quantity}")
             return False
+        self.logger.info(f"磨坊开始生产 {key} × {quantity}，排产前有 {free} 个空位")
         self._tap(*_START_BUTTON)
         # 连续命中 1 秒后才确认，避免单帧漏检被误判为排产成功。
         self._wait_idle_count(lambda count: count == free - 1, settle_time=1)
@@ -519,6 +524,7 @@ class HomeMillTask(HomeBuildingTask):
         minimum_stock = unit_cost * _MIN_BATCH_SIZE
         available = [center for center, (owned, cost) in slots if owned >= max(cost, minimum_stock)]
         if not available:
+            self.logger.info(f"磨坊跳过 {key}，没有品质满足最低库存 {minimum_stock}")
             self._close_picker()
             return False
         x, y = max(available) if self.config.get("优先高品质食材", False) else min(available)
