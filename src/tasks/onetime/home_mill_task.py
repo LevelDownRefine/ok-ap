@@ -22,6 +22,7 @@ _RECIPE_GRID = (0.24, 0.14, 0.63, 0.82)
 _DETAIL_TITLE = (0.655, 0.186, 0.765, 0.225)
 _INGREDIENT = (0.676, 0.334)
 _INGREDIENT_COUNT = (0.633, 0.342, 0.716, 0.432)
+_MIN_BATCH_SIZE = 2
 _QUANTITY_MAX = (0.866, 0.770)
 _QUANTITY_MIN = (0.665, 0.770)
 _QUANTITY = (0.730, 0.747, 0.797, 0.789)
@@ -111,7 +112,6 @@ class HomeMillTask(HomeBuildingTask):
             {
                 "优先高品质食材": False,
                 "先执行家园每日收菜": True,
-                "生产数量取最大": True,
                 "循环执行": False,
                 "循环间隔(秒)": 0,
                 "灰卡用相对亮度判定": False,
@@ -123,8 +123,6 @@ class HomeMillTask(HomeBuildingTask):
             {
                 "优先高品质食材": "配方原料可替换时，从左往右（低品质→高品质）挑哪一端。",
                 "先执行家园每日收菜": "开始生产前先跑一次「家园每日」的收菜，保证原料入账。",
-                "生产数量取最大": "点「MAX」按现有原料尽量排满；关闭时每次只排 1 个（同一种产物可能占多格），"
-                "方便把多种产物都排上去。",
                 "循环执行": "排满 4 个队列后不结束，等队列空出位置再排下一轮（每轮从下一个产物开始试，顺序会轮转）；"
                 "没有可排产物且队列已空时自动结束，其余情况一直运行到手动停止。",
                 "循环间隔(秒)": "两轮之间等多久；0 表示自动等队列空出位置（推荐），填正数就固定等这么多秒。",
@@ -364,24 +362,18 @@ class HomeMillTask(HomeBuildingTask):
         owned, cost = self._unit_ingredient(key)
         if cost != unit_cost:
             raise self._recipe_error(key)
-        if owned < cost:
+        if owned < cost * _MIN_BATCH_SIZE:
             return False
-        use_max = self.config.get("生产数量取最大", True)
-        if use_max:
-            self._tap(*_QUANTITY_MAX)
-            self.sleep(0.3)
-        enlarge = False
+        self._tap(*_QUANTITY_MAX)
+        self.sleep(0.3)
         for frame in self.loop(3, raise_if_time_out=False):
-            if self._in_mill(frame) and self._detail_matches(frame, key):
-                if (
-                    self._batch_matches(frame, unit_cost, use_max, enlarge=enlarge)
-                    and self._count_idle_slots(frame) == free
-                ):
+            if self._in_mill(frame) and self._detail_matches(frame, key) and self._count_idle_slots(frame) == free:
+                quantity = self._quantity(frame)
+                if quantity is not None and quantity >= _MIN_BATCH_SIZE:
                     break
-                enlarge = not enlarge
             self.sleep(0.15)
         else:
-            raise self._recipe_error(key)
+            return False
         self._tap(*_START_BUTTON)
         self._wait_idle_count(lambda count: count == free - 1, settle_time=1)
         return True
@@ -422,19 +414,6 @@ class HomeMillTask(HomeBuildingTask):
                 enlarge = not enlarge
             self.sleep(0.15)
         raise self._recipe_error(key)
-
-    def _batch_matches(self, frame, unit_cost, use_max, *, enlarge=False):
-        quantity = self._quantity(frame, enlarge=enlarge)
-        amounts = self._ingredient_amounts(frame, enlarge=enlarge)
-        if not quantity or not amounts:
-            return False
-        owned, required = amounts
-        if required != quantity * unit_cost or owned < required:
-            return False
-        # MAX 有游戏上限。库存够做多份时，数量仍为 1 说明还不能确认切换成功。
-        if use_max:
-            return quantity > 1 or owned < 2 * unit_cost
-        return quantity == 1
 
     def _ingredient_amounts(self, frame, *, enlarge=False):
         for word in self._words(frame, _INGREDIENT_COUNT, enlarge=enlarge):
@@ -531,7 +510,8 @@ class HomeMillTask(HomeBuildingTask):
             self.sleep(0.15)
         else:
             raise self._recipe_error(key)
-        available = [center for center, (owned, cost) in slots if owned >= cost]
+        minimum_stock = unit_cost * _MIN_BATCH_SIZE
+        available = [center for center, (owned, cost) in slots if owned >= max(cost, minimum_stock)]
         if not available:
             self._close_picker()
             return False
