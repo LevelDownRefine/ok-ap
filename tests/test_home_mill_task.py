@@ -295,6 +295,13 @@ class MillProductionTests(unittest.TestCase):
         self.assertFalse(task._produce_one("product_salt", 4))
         self.assertNotIn(call(*mill._START_BUTTON), task.click.call_args_list)
 
+    def test_wait_idle_count_accepts_a_full_queue(self):
+        task = self.task
+        task.executor.frame = self.frame
+        task._count_idle_slots = Mock(return_value=0)
+        task.wait_until = Mock(side_effect=lambda condition, **kwargs: condition())
+        self.assertEqual(task._wait_idle_count(), 0)
+
     def test_unconfirmed_start_is_not_repeated_or_counted(self):
         task = self.task
         task._find_recipe = Mock(return_value=Box(510, 250, 22, 22))
@@ -304,7 +311,7 @@ class MillProductionTests(unittest.TestCase):
         task._ingredient_amounts = Mock(return_value=(20, 1))
         task._quantity = Mock(side_effect=[1, 1, 20])
         task._count_idle_slots = Mock(return_value=ALL_IDLE)
-        task.wait_until = Mock(return_value=False)
+        task.wait_until = Mock(return_value=None)
         with self.assertRaises(RuntimeError):
             task._produce(["product_salt"], 4)
         self.assertEqual(task.click.call_args_list.count(call(*mill._START_BUTTON)), 1)
@@ -335,7 +342,7 @@ class MillProductionTests(unittest.TestCase):
         task._detail_matches = Mock(return_value=True)
         task._unit_ingredient = Mock()
         task._count_idle_slots = Mock(return_value=4)
-        task.wait_until = Mock(return_value=True)
+        task.wait_until = Mock(return_value=(3,))
         for quantity, owned, expected in (
             (100, 300, True),
             (5, 16, True),

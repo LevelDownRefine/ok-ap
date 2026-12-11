@@ -305,16 +305,22 @@ class HomeMillTask(HomeBuildingTask):
             )
         )
 
-    def _wait_idle_count(self):
-        for frame in self.loop(5, raise_if_time_out=False):
+    def _wait_idle_count(self, accept_idle=None, settle_time: float = 0) -> int:
+        """等待可用的空位计数，可要求结果持续符合条件。"""
+
+        def match_idle_count():
+            frame = self.frame
             if self._in_mill(frame):
                 free = self._count_idle_slots(frame)
-                if free is not None:
-                    break
-            self.sleep(0.15)
-        else:
+                if free is not None and (accept_idle is None or accept_idle(free)):
+                    # 0 个空位也是有效计数，包装后 wait_until 不会当成未命中。
+                    return (free,)
+            return None
+
+        match = self.wait_until(match_idle_count, time_out=5, settle_time=settle_time)
+        if match is None:
             raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
-        return free
+        return match[0]
 
     def _collect(self):
         self._wait_click_claim(self.box_of_screen(*_FIRST_CLAIM_BOX))
@@ -369,12 +375,7 @@ class HomeMillTask(HomeBuildingTask):
             return False
         self._tap(*_START_BUTTON)
         # 连续命中 1 秒后才确认，避免单帧漏检被误判为排产成功。
-        if not self.wait_until(
-            lambda: self._in_mill(self.frame) and self._count_idle_slots(self.frame) == free - 1,
-            time_out=5,
-            settle_time=1,
-        ):
-            raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
+        self._wait_idle_count(lambda count: count == free - 1, settle_time=1)
         return True
 
     def _recipe_error(self, key):
