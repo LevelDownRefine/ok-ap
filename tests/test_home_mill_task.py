@@ -157,6 +157,18 @@ class MillScreenTests(unittest.TestCase):
         self.assertEqual(task._quantity(frame), 1)
         self.assertEqual(task._ingredient_amounts(frame), (2100, 3))
 
+    def test_unit_ingredient_recovers_misread_slash(self):
+        frame = fixture("home_mill/ja_mill.jpg", 176, 144)
+        task = self.task
+        task.loop = Mock(return_value=[frame])
+        task._in_mill = Mock(return_value=True)
+        task._detail_matches = Mock(return_value=True)
+        task._quantity = Mock(return_value=1)
+        for text, owned in (("60913", 609), ("609l3", 609), ("609|3", 609), ("1.5万13", 15000), ("1.5萬|3", 15000)):
+            with self.subTest(text=text):
+                task._words = Mock(return_value=[Box(0, 0, 10, 10, name=text)])
+                self.assertEqual(task._unit_ingredient("product_moon_potato"), (owned, 3))
+
     def test_completion_banner_without_progress_fraction(self):
         frame = fixture("home_mill/ja_just_finished.jpg", 280, 535)
         words = self.task._words(frame, mill._QUEUE_BOX)

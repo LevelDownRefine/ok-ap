@@ -10,6 +10,7 @@ import cv2
 import numpy as np
 from ok import Box, TaskDisabledException
 
+from src.core.detector.ocr_detector import restore_ocr_slash
 from src.data.feature_list import FeatureList
 from src.data.page import page_home_building
 from src.icons import Icons
@@ -443,7 +444,8 @@ class HomeMillTask(HomeBuildingTask):
 
     def _ingredient_amounts(self, frame, *, enlarge=False):
         for word in self._words(frame, _INGREDIENT_COUNT, enlarge=enlarge):
-            if amounts := _amounts(word.name):
+            # 点 MAX 前数量已确认为 1，可以按已知的 /3 修正 OCR。
+            if amounts := _amounts(restore_ocr_slash(normalize(word.name), 3)):
                 return amounts
         return None
 
