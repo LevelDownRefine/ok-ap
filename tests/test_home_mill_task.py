@@ -292,6 +292,7 @@ class MillProductionTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             task._produce_one("product_salt", 4)
         task.ocr.return_value = [Box(1260, 390, 40, 22, name="0/1")]
+        task._count_idle_slots = Mock(return_value=4)
         self.assertFalse(task._produce_one("product_salt", 4))
         self.assertNotIn(call(*mill._START_BUTTON), task.click.call_args_list)
 
@@ -309,7 +310,7 @@ class MillProductionTests(unittest.TestCase):
         task._pick_material = Mock(return_value=True)
         task._detail_matches = Mock(return_value=True)
         task._ingredient_amounts = Mock(return_value=(20, 1))
-        task._quantity = Mock(side_effect=[1, 1, 20])
+        task._quantity = Mock(side_effect=[1, 20])
         task._count_idle_slots = Mock(return_value=ALL_IDLE)
         task.wait_until = Mock(return_value=None)
         with self.assertRaises(RuntimeError):
@@ -356,12 +357,11 @@ class MillProductionTests(unittest.TestCase):
                 task._unit_ingredient.return_value = (owned, 3)
                 task._quantity = Mock(return_value=quantity)
                 task.click.reset_mock()
+                task._unit_ingredient.reset_mock()
                 self.assertEqual(task._produce_one("product_pie_flour", 4), expected)
                 self.assertEqual(call(*mill._START_BUTTON) in task.click.call_args_list, expected)
-                if owned >= 6:
-                    task._quantity.assert_called_once_with(self.frame)
-                else:
-                    task._quantity.assert_not_called()
+                task._quantity.assert_called_once_with(self.frame)
+                task._unit_ingredient.assert_called_once_with("product_pie_flour")
 
     def test_unrecognized_material_popup_does_not_confirm_the_default_quality(self):
         with self.assertRaises(RuntimeError):

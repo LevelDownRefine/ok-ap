@@ -358,11 +358,6 @@ class HomeMillTask(HomeBuildingTask):
         _, unit_cost = self._unit_ingredient(key)
         if not self._pick_material(key, unit_cost):
             return False
-        owned, cost = self._unit_ingredient(key)
-        if cost != unit_cost:
-            raise self._recipe_error(key)
-        if owned < cost * _MIN_BATCH_SIZE:
-            return False
         self._tap(*_QUANTITY_MAX)
         self.sleep(0.3)
         for frame in self.loop(3, raise_if_time_out=False):
