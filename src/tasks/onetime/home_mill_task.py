@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from enum import Enum, auto
 
 import cv2
 import numpy as np
@@ -31,8 +30,7 @@ _PICKER_COUNTS = (0.28, 0.422, 0.72, 0.485)
 _PICKER_CONFIRM = (0.729, 0.694)
 _PICKER_CLOSE = (0.822, 0.264)
 _PICKER_BUTTON_BOX = (0.640, 0.665, 0.820, 0.725)
-_QUEUE_BOX = (0.149, 0.500, 0.237, 0.874)
-_QUEUE_CENTERS = (0.553, 0.645, 0.737, 0.829)
+_FIRST_CLAIM_BOX = (0.21, 0.49, 0.248, 0.555)
 _CARD_DIM_LEVEL = 215
 _CARD_DIM_DELTA = 10
 
@@ -52,12 +50,6 @@ PRODUCT_LABELS = {key: label for label, key in PRODUCTS}
 def normalize(text) -> str:
     """OCR 文本归一化：全角转半角、去掉空白、忽略大小写。"""
     return "".join(unicodedata.normalize("NFKC", text or "").split()).casefold()
-
-
-class Slot(Enum):
-    IDLE = auto()
-    BUSY = auto()
-    READY = auto()
 
 
 def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | None:
@@ -105,6 +97,9 @@ class HomeMillTask(HomeBuildingTask):
 
     MAX_BUILDINGS = 1
     building_feature = FeatureList.home_building_mill
+
+    IDLE_SLOT_BOX = (0.105, 0.510, 0.165, 0.866)
+    QUEUE_CAPACITY = 4
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -240,14 +235,14 @@ class HomeMillTask(HomeBuildingTask):
         keys = [key for label, key in PRODUCTS if self.config.get(label, True)]
         try:
             while True:
-                queue = self._collect()
-                started = self._produce(keys, queue.count(Slot.IDLE))
+                free = self._collect()
+                started = self._produce(keys, free)
                 after = self._collect()
                 if not self.config.get("循环执行", False) or not keys:
                     break
-                if not started and queue == after and all(slot is Slot.IDLE for slot in after):
+                if not started and free == after == self.QUEUE_CAPACITY:
                     break
-                self._wait_next_round(after, started or queue != after)
+                self._wait_next_round(after, started or free != after)
         except TaskDisabledException:
             raise
         except Exception:
@@ -271,7 +266,7 @@ class HomeMillTask(HomeBuildingTask):
         except Exception as exc:
             self.log_warning(f"Home daily claim failed, continue with the mill: {exc}")
 
-    def _wait_next_round(self, queue, made_progress):
+    def _wait_next_round(self, free, made_progress):
         try:
             interval = self.config_float("循环间隔(秒)")
         except ValueError:
@@ -280,61 +275,59 @@ class HomeMillTask(HomeBuildingTask):
             self.sleep(interval)
             return
         # 有空位却无料时等一格完成，避免反复点同一批灰卡。
-        if made_progress and Slot.IDLE in queue:
+        if made_progress and free:
             return
         for frame in self.loop(6 * 3600, raise_if_time_out=False):
             if not self._in_mill(frame):
                 return
-            current = self._queue(frame)
-            if current is None or Slot.READY in current or current != queue:
+            if self._count_idle_slots(frame) != free or self.find_one(
+                FeatureList.home_hatch_collect, box=self.box_of_screen(*_FIRST_CLAIM_BOX), frame=frame
+            ):
                 return
             self.sleep(3)
 
-    def _queue(self, frame, *, enlarge=False) -> tuple[Slot, ...] | None:
-        """按固定槽位合并进度和状态。任一格缺失或矛盾时整帧待复核。"""
+    def _count_idle_slots(self, frame) -> int | None:
+        """统计生产队列中的空位图标。
+
+        Args:
+            frame: 当前磨坊画面。没有可用画面时传 None。
+
+        Returns:
+            命中的空位数，范围为 0 到 QUEUE_CAPACITY（含）。
+            没有可用画面时返回 None。
+        """
         if frame is None:
             return None
-        rows: list[set[Slot]] = [set() for _ in _QUEUE_CENTERS]
-        for word in self._words(frame, _QUEUE_BOX, enlarge=enlarge):
-            y = word.center()[1] / frame.shape[0]
-            index = min(range(len(rows)), key=lambda i: abs(y - _QUEUE_CENTERS[i]))
-            if abs(y - _QUEUE_CENTERS[index]) > 0.043:
-                continue
-            states = rows[index]
-            if amounts := _amounts(word.name):
-                done, total = amounts
-                if done <= total and done.is_integer():
-                    states.add(Slot.READY if done == total else Slot.BUSY)
-            elif self._matches("queue_idle", word.name):
-                states.add(Slot.IDLE)
-            elif self._matches("crafted", word.name) or self._matches("ready", word.name):
-                states.add(Slot.READY)
-            elif self._matches("working", word.name):
-                states.add(Slot.BUSY)
-        if any(len(states) != 1 for states in rows):
-            return None
-        return tuple(next(iter(states)) for states in rows)
+        return len(
+            self.find_feature(
+                FeatureList.home_production_idle,
+                box=self.box_of_screen(*self.IDLE_SLOT_BOX),
+                frame=frame,
+                limit=self.QUEUE_CAPACITY,
+            )
+        )
 
-    def _wait_queue(self, accept_idle=None):
-        enlarge = False
+    def _wait_idle_count(self, accept_idle=None, *, settle_time: float = 0):
+        matched_since = None
         for frame in self.loop(5, raise_if_time_out=False):
-            if self._in_mill(frame):
-                queue = self._queue(frame, enlarge=enlarge)
-                if queue is not None and (accept_idle is None or accept_idle(queue.count(Slot.IDLE))):
-                    return queue
-                enlarge = queue is None and not enlarge
+            free = self._count_idle_slots(frame) if self._in_mill(frame) else None
+            if free is None or (accept_idle is not None and not accept_idle(free)):
+                matched_since = None
+            elif settle_time == 0:
+                return free
+            else:
+                now = self.active_time()
+                if matched_since is None:
+                    matched_since = now
+                elif now - matched_since >= settle_time:
+                    return free
             self.sleep(0.15)
         # 点击结果不明时不能重发，避免重复消耗原料。
         raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
 
     def _collect(self):
-        queue = self._wait_queue()
-        # 一次点击可能领取多份，余下队列会上移。确认空位增加后再按新画面操作。
-        while Slot.READY in queue:
-            free = queue.count(Slot.IDLE)
-            self._tap(0.132, _QUEUE_CENTERS[queue.index(Slot.READY)])
-            queue = self._wait_queue(lambda count, free=free: count > free)
-        return queue
+        self._wait_click_claim(self.box_of_screen(*_FIRST_CLAIM_BOX))
+        return self._wait_idle_count()
 
     def _produce(self, keys, free):
         """每轮从上次成功排产的下一项继续。满队列等待期间不推进起点。"""
@@ -380,16 +373,17 @@ class HomeMillTask(HomeBuildingTask):
         enlarge = False
         for frame in self.loop(3, raise_if_time_out=False):
             if self._in_mill(frame) and self._detail_matches(frame, key):
-                if self._batch_matches(frame, unit_cost, use_max, enlarge=enlarge):
-                    queue = self._queue(frame, enlarge=enlarge)
-                    if queue is not None and queue.count(Slot.IDLE) == free:
-                        break
+                if (
+                    self._batch_matches(frame, unit_cost, use_max, enlarge=enlarge)
+                    and self._count_idle_slots(frame) == free
+                ):
+                    break
                 enlarge = not enlarge
             self.sleep(0.15)
         else:
             raise self._recipe_error(key)
         self._tap(*_START_BUTTON)
-        self._wait_queue(lambda count: count == free - 1)
+        self._wait_idle_count(lambda count: count == free - 1, settle_time=1)
         return True
 
     def _recipe_error(self, key):

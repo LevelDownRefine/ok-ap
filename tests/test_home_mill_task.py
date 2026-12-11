@@ -21,10 +21,10 @@ from src.data.page import (
 )
 from src.tasks.onetime import home_mill_task as mill
 from src.tasks.onetime.home_building_task import HomeBuildingTask
-from src.tasks.onetime.home_mill_task import HomeMillTask, Slot
+from src.tasks.onetime.home_mill_task import HomeMillTask
 
 ROOT = Path(__file__).resolve().parents[1]
-EMPTY = (Slot.IDLE,) * 4
+ALL_IDLE = 4
 
 
 def fixture(filename, x, y):
@@ -80,7 +80,7 @@ class MillScreenTests(unittest.TestCase):
         task.wait_click_feature = Mock()
         task.click_box = Mock()
         task.wait_until = Mock(side_effect=lambda condition, **kw: kw["pre_action"]())
-        task._collect = Mock(return_value=EMPTY)
+        task._collect = Mock(return_value=ALL_IDLE)
         task._produce = Mock(return_value=0)
         task.run()
         task.scroll_relative.assert_not_called()
@@ -128,7 +128,6 @@ class MillScreenTests(unittest.TestCase):
             frame = cv2.imread(str(ROOT / f"ok_templates/screenshot_{name}.png"))
             self.assertTrue(self.task._ui_page_appear_in_frame(page, frame))
             self.assertFalse(self.task._in_mill(frame))
-            self.assertEqual(self.task._queue(frame), EMPTY)
 
     def test_ocr_isolates_title_from_category_and_stock_and_reads_abbreviated_cost(self):
         source = fixture("home_orders/ja_furnace.jpg", 60, 149)
@@ -140,7 +139,6 @@ class MillScreenTests(unittest.TestCase):
                 )
                 self.assertEqual(self.task._ingredient_amounts(frame), (10100, 3))
                 self.assertEqual(self.task._quantity(frame), 1)
-                self.assertEqual(self.task._queue(frame), EMPTY)
 
     def test_japanese_mill_cards_detail_and_mixed_queue(self):
         frame = fixture("home_mill/ja_mill.jpg", 176, 144)
@@ -153,7 +151,7 @@ class MillScreenTests(unittest.TestCase):
                 self.assertEqual(len(matches), 1)
                 self.assertFalse(task._card_dimmed(frame, matches[0]))
         self.assertTrue(task._detail_matches(frame, "product_tomato_sauce"))
-        self.assertEqual(task._queue(frame), (Slot.READY, Slot.READY, Slot.BUSY, Slot.IDLE))
+        self.assertEqual(task._count_idle_slots(frame), 1)
         self.assertEqual(task._quantity(frame), 1)
         self.assertEqual(task._ingredient_amounts(frame), (2100, 3))
 
@@ -168,11 +166,6 @@ class MillScreenTests(unittest.TestCase):
             with self.subTest(text=text):
                 task._words = Mock(return_value=[Box(0, 0, 10, 10, name=text)])
                 self.assertEqual(task._unit_ingredient("product_moon_potato"), (owned, 3))
-
-    def test_completion_banner_without_progress_fraction(self):
-        frame = fixture("home_mill/ja_just_finished.jpg", 280, 535)
-        words = self.task._words(frame, mill._QUEUE_BOX)
-        self.assertTrue(any(self.task._matches("crafted", word.name) for word in words))
 
     def test_mill_picker_reads_plain_stock_and_skips_insufficient_quality(self):
         frame = fixture("home_mill/ja_picker.jpg", 300, 246)
@@ -259,41 +252,29 @@ class MillProductionTests(unittest.TestCase):
         card = task._find_recipe("product_wheat_flour")
         self.assertEqual(card.center(), (552, 261))
 
-    def test_queue_uses_distinct_rows_merging_split_progress_and_ready_text(self):
+    def test_counts_idle_templates_in_queue_column(self):
         task = self.task
-        words = [
-            Box(330, 567, 20, 20, name="１"),
-            Box(352, 567, 32, 20, name="／１"),
-            Box(330, 601, 80, 20, name="製作完成！"),
-            Box(330, 688, 48, 20, name="2/10"),
-            Box(330, 783, 62, 20, name="空 閒 中"),
-            Box(330, 885, 62, 20, name="Idle"),
-        ]
-        task.ocr.return_value = words
-        self.assertEqual(task._queue(self.frame), (Slot.READY, Slot.BUSY, Slot.IDLE, Slot.IDLE))
-        task.ocr.assert_called_once()
-        words[-1] = words[-2]
-        self.assertIsNone(task._queue(self.frame))
-        words[-1] = Box(330, 885, 62, 20, name="0/0")
-        self.assertIsNone(task._queue(self.frame))
-        self.assertIsNone(task._queue(None))
+        task.find_feature = Mock(return_value=[Box(230, 560, 54, 55), Box(234, 869, 54, 55)])
+        self.assertEqual(task._count_idle_slots(self.frame), 2)
+        task.find_feature.assert_called_once_with(
+            FeatureList.home_production_idle, box=task.box_of_screen(*task.IDLE_SLOT_BOX), frame=self.frame, limit=4
+        )
+        task.ocr.assert_not_called()
+        self.assertIsNone(task._count_idle_slots(None))
 
-    def test_collect_follows_shifted_slots_and_requires_positive_confirmation(self):
+    def test_collect_checks_basket_before_counting_idle_slots(self):
         task = self.task
-        task._queue = Mock(side_effect=[(Slot.READY, Slot.READY, *EMPTY[2:]), (Slot.READY, *EMPTY[1:]), EMPTY])
-        self.assertEqual(task._collect(), EMPTY)
-        self.assertEqual(task.click.call_args_list, [call(0.132, 0.553)] * 2)
-        task._queue.side_effect = [(Slot.READY, *EMPTY[1:]), None]
-        with self.assertRaises(RuntimeError):
-            task._collect()
-
-    def test_one_collection_can_free_several_slots_including_a_just_finished_batch(self):
-        task = self.task
-        full = (Slot.READY, Slot.READY, Slot.READY, Slot.BUSY)
-        task._queue = Mock(side_effect=[full, full, EMPTY])
-        task.loop.return_value = [self.frame, self.frame]
-        self.assertEqual(task._collect(), EMPTY)
-        task.click.assert_called_once_with(0.132, 0.553)
+        for claimed, free in ((True, ALL_IDLE), (False, 0)):
+            with self.subTest(claimed=claimed):
+                calls = Mock()
+                task._wait_click_claim = calls.claim
+                task._wait_idle_count = calls.count_idle
+                calls.claim.return_value = claimed
+                calls.count_idle.return_value = free
+                self.assertEqual(task._collect(), free)
+                self.assertEqual(
+                    calls.mock_calls, [call.claim(task.box_of_screen(*mill._FIRST_CLAIM_BOX)), call.count_idle()]
+                )
 
     def test_material_counts_and_unreadable_stock(self):
         self.assertEqual(mill._amounts("１２，３４５ ／ １，０００"), (12345, 1000))
@@ -314,6 +295,14 @@ class MillProductionTests(unittest.TestCase):
         self.assertFalse(task._produce_one("product_salt", 4))
         self.assertNotIn(call(*mill._START_BUTTON), task.click.call_args_list)
 
+    def test_idle_count_confirmation_rejects_one_frame_miss(self):
+        task = self.task
+        task.loop.return_value = [self.frame, self.frame]
+        task.active_time = Mock(return_value=0)
+        task._count_idle_slots = Mock(side_effect=[3, 4])
+        with self.assertRaises(RuntimeError):
+            task._wait_idle_count(lambda count: count == 3, settle_time=1)
+
     def test_unconfirmed_start_is_not_repeated_or_counted(self):
         task = self.task
         task.config["生产数量取最大"] = False
@@ -323,7 +312,7 @@ class MillProductionTests(unittest.TestCase):
         task._detail_matches = Mock(return_value=True)
         task._ingredient_amounts = Mock(return_value=(20, 1))
         task._quantity = Mock(return_value=1)
-        task._queue = Mock(side_effect=[EMPTY, None])
+        task._count_idle_slots = Mock(side_effect=[ALL_IDLE, None])
         with self.assertRaises(RuntimeError):
             task._produce(["product_salt"], 4)
         self.assertEqual(task.click.call_args_list.count(call(*mill._START_BUTTON)), 1)
@@ -337,12 +326,15 @@ class MillProductionTests(unittest.TestCase):
         task._pick_material = Mock(return_value=True)
         task._detail_matches = Mock(return_value=True)
         task._ingredient_amounts = Mock(return_value=(20, 1))
-        task._queue = Mock(side_effect=[EMPTY, (Slot.BUSY, *EMPTY[1:])])
+        task._count_idle_slots = Mock(side_effect=[ALL_IDLE, 3])
         task.ocr.return_value = [Box(1450, 820, 20, 22, name="10")]
         with self.assertRaises(RuntimeError):
             task._produce_one("product_salt", 4)
         self.assertNotIn(call(*mill._START_BUTTON), task.click.call_args_list)
         task.ocr.return_value = [Box(1450, 820, 20, 22, name="1")]
+        task.loop.return_value = [self.frame, self.frame]
+        task.active_time = Mock(side_effect=[0, 1])
+        task._count_idle_slots.side_effect = [ALL_IDLE, 3, 3]
         self.assertTrue(task._produce_one("product_salt", 4))
         self.assertNotIn(call(*mill._QUANTITY_MAX), task.click.call_args_list)
         self.assertEqual(task.click.call_args_list[-1], call(*mill._START_BUTTON))
@@ -383,10 +375,11 @@ class MillProductionTests(unittest.TestCase):
         task = self.task
         task.config.update({"先执行家园每日收菜": False, "循环执行": True})
         task.ui_ensure = Mock(return_value=True)
-        task._collect = Mock(side_effect=[(Slot.BUSY,) * 4, EMPTY, EMPTY, EMPTY])
+        task._collect = Mock(side_effect=[0, ALL_IDLE, ALL_IDLE, ALL_IDLE])
         task._produce = Mock(return_value=0)
         task.process_building()
         self.assertEqual(task._produce.call_count, 2)
+        self.assertEqual(task._collect.call_count, 4)
         task.ui_ensure.assert_not_called()
         task.send_key.assert_not_called()
         task.loop.assert_not_called()
@@ -421,7 +414,7 @@ class MillProductionTests(unittest.TestCase):
         task.wait_click_feature = Mock()
         task._find_row_buildings = Mock(return_value={(1, 0): Box(249, 484, 87, 82)})
         task.wait_until = Mock()
-        task._collect = Mock(return_value=EMPTY)
+        task._collect = Mock(return_value=ALL_IDLE)
         task._produce = Mock(return_value=0)
         events = Mock()
         events.attach_mock(task.click, "click")
