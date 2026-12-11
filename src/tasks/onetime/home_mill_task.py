@@ -305,7 +305,7 @@ class HomeMillTask(HomeBuildingTask):
             )
         )
 
-    def _wait_idle_count(self, accept_idle=None, settle_time: float = 0) -> int:
+    def _wait_idle_count(self, accept_idle=None, settle_time: float = 0, raise_on_timeout: bool = True) -> int | None:
         """等待可用的空位计数，可要求结果持续符合条件。"""
 
         def match_idle_count():
@@ -318,13 +318,24 @@ class HomeMillTask(HomeBuildingTask):
             return None
 
         match = self.wait_until(match_idle_count, time_out=5, settle_time=settle_time)
-        if match is None:
+        if match is not None:
+            return match[0]
+        if raise_on_timeout:
             raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
-        return match[0]
+        return None
 
-    def _collect(self):
-        self._wait_click_claim(self.box_of_screen(*_FIRST_CLAIM_BOX))
-        return self._wait_idle_count()
+    def _collect(self) -> int:
+        free = self._wait_idle_count()
+        assert free is not None
+        area = self.box_of_screen(*_FIRST_CLAIM_BOX)
+
+        for attempt in range(2):
+            if not self._wait_click_claim(area) and attempt == 0:
+                return free
+            updated = self._wait_idle_count(lambda count: count > free, settle_time=1, raise_on_timeout=False)
+            if updated is not None:
+                return updated
+        raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
 
     def _produce(self, keys, free):
         """每轮从上次成功排产的下一项继续。满队列等待期间不推进起点。"""

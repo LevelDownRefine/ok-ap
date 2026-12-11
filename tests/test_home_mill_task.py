@@ -262,19 +262,33 @@ class MillProductionTests(unittest.TestCase):
         task.ocr.assert_not_called()
         self.assertIsNone(task._count_idle_slots(None))
 
-    def test_collect_checks_basket_before_counting_idle_slots(self):
+    def test_collect_waits_for_idle_count_to_increase_only_after_click(self):
         task = self.task
-        for claimed, free in ((True, ALL_IDLE), (False, 0)):
-            with self.subTest(claimed=claimed):
-                calls = Mock()
-                task._wait_click_claim = calls.claim
-                task._wait_idle_count = calls.count_idle
-                calls.claim.return_value = claimed
-                calls.count_idle.return_value = free
-                self.assertEqual(task._collect(), free)
-                self.assertEqual(
-                    calls.mock_calls, [call.claim(task.box_of_screen(*mill._FIRST_CLAIM_BOX)), call.count_idle()]
-                )
+        task._wait_idle_count = Mock(side_effect=[1, 3])
+        task._wait_click_claim = Mock(return_value=True)
+        self.assertEqual(task._collect(), 3)
+        task._wait_click_claim.assert_called_once()
+        first, second = task._wait_idle_count.call_args_list
+        self.assertEqual(first, call())
+        self.assertEqual(second.kwargs, {"settle_time": 1, "raise_on_timeout": False})
+        accept_idle = second.args[0]
+        self.assertFalse(accept_idle(0))
+        self.assertFalse(accept_idle(1))
+        self.assertTrue(accept_idle(2))
+
+        task._wait_idle_count.reset_mock(side_effect=True)
+        task._wait_idle_count.return_value = 0
+        task._wait_click_claim.return_value = False
+        self.assertEqual(task._collect(), 0)
+        task._wait_idle_count.assert_called_once_with()
+
+    def test_collect_retries_once_when_idle_count_does_not_increase(self):
+        task = self.task
+        task._wait_idle_count = Mock(side_effect=[1, None, 3])
+        task._wait_click_claim = Mock(return_value=True)
+        self.assertEqual(task._collect(), 3)
+        self.assertEqual(task._wait_click_claim.call_count, 2)
+        self.assertEqual(task._wait_idle_count.call_args.kwargs, {"settle_time": 1, "raise_on_timeout": False})
 
     def test_material_counts_and_unreadable_stock(self):
         self.assertEqual(mill._amounts("１２，３４５ ／ １，０００"), (12345, 1000))
