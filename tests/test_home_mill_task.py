@@ -134,7 +134,8 @@ class MillScreenTests(unittest.TestCase):
             with self.subTest(size=size):
                 frame = cv2.resize(source, size)
                 self.assertEqual(
-                    [word.name for word in self.task._words(frame, mill._DETAIL_TITLE)], ["風銅インゴット"]
+                    [word.name for word in self.task.ocr(*mill._DETAIL_TITLE, frame=frame, threshold=0.35)],
+                    ["風銅インゴット"],
                 )
                 self.assertEqual(self.task._quantity(frame), 1)
 
@@ -143,7 +144,7 @@ class MillScreenTests(unittest.TestCase):
         task = self.task
         self.assertTrue(task._in_mill(frame))
         self.assertFalse(task._in_picker(frame))
-        cards = task._words(frame, mill._RECIPE_GRID)
+        cards = task.ocr(*mill._RECIPE_GRID, frame=frame, threshold=0.35)
         for _, key in mill.PRODUCTS:
             with self.subTest(key=key):
                 matches = [word for word in cards if task._matches(key, word.name)]
@@ -229,19 +230,13 @@ class MillProductionTests(unittest.TestCase):
         self.frame[:] = 195
         task.ocr.return_value = [Box(510, 250, 22, 22, name="盐")]
         self.assertIsNone(task._find_recipe("product_salt"))
+        task.ocr.reset_mock()
         task.ocr.return_value = []
         task.loop.return_value = [None, self.frame, self.frame]
         task._in_mill.side_effect = lambda f: f is not None
         self.assertIsNone(task._find_recipe("product_salt"))
-        self.assertGreater(task.ocr.call_args.kwargs["frame"].shape[0], self.frame.shape[0])
+        self.assertEqual(task.ocr.call_count, 2)
         task.click.assert_not_called()
-
-    def test_enlarged_ocr_maps_card_back_to_screen(self):
-        task = self.task
-        task.ocr.side_effect = [[], [Box(100, 200, 162, 40, name="金麦面粉")]]
-        task.loop.return_value = [self.frame, self.frame]
-        card = task._find_recipe("product_wheat_flour")
-        self.assertEqual(card.center(), (552, 261))
 
     def test_counts_idle_templates_in_queue_column(self):
         task = self.task

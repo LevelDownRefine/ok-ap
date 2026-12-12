@@ -7,7 +7,7 @@ from typing import Final
 
 import cv2
 import numpy as np
-from ok import Box, TaskDisabledException
+from ok import TaskDisabledException
 
 from src.data.feature_list import FeatureList
 from src.data.page import page_home_building
@@ -164,30 +164,6 @@ class HomeMillTask(HomeBuildingTask):
             self.find_one(FeatureList.confirm_button_2, box=self.box_of_screen(*_PICKER_BUTTON_BOX), frame=frame)
             is not None
         )
-
-    def _words(self, frame, box, *, enlarge=False):
-        """识别指定区域的文字。
-
-        Args:
-            frame: 当前游戏画面。
-            box: 相对屏幕的左、上、右、下边界。
-            enlarge: 是否将区域放大两倍后识别。
-
-        Returns:
-            映射到原图坐标的文字框列表。没有画面时返回空列表。
-        """
-        if frame is None:
-            return []
-        if not enlarge:
-            return self.ocr(*box, frame=frame, threshold=0.35)
-        # ok-script 的 target_height 只做缩小。小字漏检时放大局部，再映射回原帧。
-        h, w = frame.shape[:2]
-        left, top, right, bottom = (round(v * size) for v, size in zip(box, (w, h, w, h), strict=True))
-        crop = cv2.resize(frame[top:bottom, left:right], None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-        return [
-            Box(left + word.x / 2, top + word.y / 2, word.width / 2, word.height / 2, name=word.name)
-            for word in self.ocr(frame=crop, threshold=0.35)
-        ]
 
     def _matches(self, key, text, *, suffix=False):
         """按各语言的匹配规则检查识别文本。
@@ -467,7 +443,9 @@ class HomeMillTask(HomeBuildingTask):
             标题匹配时返回 True。
         """
         # 详情可能带品质前缀。只匹配标题末尾，防止西语 sal 命中 salsa de tomate。
-        return any(self._matches(key, word.name, suffix=True) for word in self._words(frame, _DETAIL_TITLE))
+        return any(
+            self._matches(key, word.name, suffix=True) for word in self.ocr(*_DETAIL_TITLE, frame=frame, threshold=0.35)
+        )
 
     def _quantity(self, frame):
         """读取生产数量框中的份数。
@@ -478,7 +456,7 @@ class HomeMillTask(HomeBuildingTask):
         Returns:
             识别到的整数份数，无法确定唯一数字时返回 None。
         """
-        words = self._words(frame, _QUANTITY)
+        words = self.ocr(*_QUANTITY, frame=frame, threshold=0.35)
         value = clean(words[0].name) if len(words) == 1 else ""
         return int(value) if value.isdecimal() else None
 
@@ -539,7 +517,7 @@ class HomeMillTask(HomeBuildingTask):
         if self.config.get("灰卡用相对亮度判定", False):
             peers = self._product_levels(
                 frame,
-                words if words is not None else self._words(frame, _RECIPE_GRID),
+                words if words is not None else self.ocr(*_RECIPE_GRID, frame=frame, threshold=0.35),
                 exclude=word,
             )
             if len(peers) < 2:
@@ -561,14 +539,12 @@ class HomeMillTask(HomeBuildingTask):
         Returns:
             配方标题的文字框，卡片置灰或查找超时时返回 None。
         """
-        enlarge = False
         for frame in self.loop(3, raise_if_time_out=False):
             if self._in_mill(frame):
-                words = self._words(frame, _RECIPE_GRID, enlarge=enlarge)
+                words = self.ocr(*_RECIPE_GRID, frame=frame, threshold=0.35)
                 for word in words:
                     if self._matches(key, word.name):
                         return None if self._card_dimmed(frame, word, key, words) else word
-                enlarge = True
             self.sleep(0.15)
         self.logger.info(f"磨坊跳过 {key}，未找到配方")
         return None
@@ -610,18 +586,16 @@ class HomeMillTask(HomeBuildingTask):
             return True
 
         # 不同配方的选项数和起点不同。按实际库存文字定位，跳过库存不足的品质。
-        enlarge = False
         for frame in self.loop(2, raise_if_time_out=False):
             if not self._in_picker(frame):
                 continue
             slots = [
                 (word.center(), amounts)
-                for word in self._words(frame, _PICKER_COUNTS, enlarge=enlarge)
+                for word in self.ocr(*_PICKER_COUNTS, frame=frame, threshold=0.35)
                 if (amounts := _amounts(word.name, unit_cost=self.UNIT_COST))
             ]
             if slots:
                 break
-            enlarge = not enlarge
             self.sleep(0.15)
         else:
             self.logger.info(f"磨坊跳过 {key}，未读到品质库存")
