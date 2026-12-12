@@ -134,7 +134,7 @@ class MillScreenTests(unittest.TestCase):
             with self.subTest(size=size):
                 frame = cv2.resize(source, size)
                 self.assertEqual(
-                    [word.name for word in self.task.ocr(*mill._DETAIL_TITLE, frame=frame, threshold=0.35)],
+                    [word.name for word in self.task.ocr(*mill._DETAIL_TITLE, frame=frame)],
                     ["風銅インゴット"],
                 )
                 self.assertEqual(self.task._quantity(frame), 1)
@@ -144,7 +144,7 @@ class MillScreenTests(unittest.TestCase):
         task = self.task
         self.assertTrue(task._in_mill(frame))
         self.assertFalse(task._in_picker(frame))
-        cards = task.ocr(*mill._RECIPE_GRID, frame=frame, threshold=0.35)
+        cards = task.ocr(*mill._RECIPE_GRID, frame=frame)
         for _, key in mill.PRODUCTS:
             with self.subTest(key=key):
                 matches = [word for word in cards if task._matches(key, word.name)]

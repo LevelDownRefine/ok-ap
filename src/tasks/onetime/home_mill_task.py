@@ -443,9 +443,7 @@ class HomeMillTask(HomeBuildingTask):
             标题匹配时返回 True。
         """
         # 详情可能带品质前缀。只匹配标题末尾，防止西语 sal 命中 salsa de tomate。
-        return any(
-            self._matches(key, word.name, suffix=True) for word in self.ocr(*_DETAIL_TITLE, frame=frame, threshold=0.35)
-        )
+        return any(self._matches(key, word.name, suffix=True) for word in self.ocr(*_DETAIL_TITLE, frame=frame))
 
     def _quantity(self, frame):
         """读取生产数量框中的份数。
@@ -456,7 +454,7 @@ class HomeMillTask(HomeBuildingTask):
         Returns:
             识别到的整数份数，无法确定唯一数字时返回 None。
         """
-        words = self.ocr(*_QUANTITY, frame=frame, threshold=0.35)
+        words = self.ocr(*_QUANTITY, frame=frame)
         value = clean(words[0].name) if len(words) == 1 else ""
         return int(value) if value.isdecimal() else None
 
@@ -517,7 +515,7 @@ class HomeMillTask(HomeBuildingTask):
         if self.config.get("灰卡用相对亮度判定", False):
             peers = self._product_levels(
                 frame,
-                words if words is not None else self.ocr(*_RECIPE_GRID, frame=frame, threshold=0.35),
+                words if words is not None else self.ocr(*_RECIPE_GRID, frame=frame),
                 exclude=word,
             )
             if len(peers) < 2:
@@ -541,7 +539,7 @@ class HomeMillTask(HomeBuildingTask):
         """
         for frame in self.loop(3, raise_if_time_out=False):
             if self._in_mill(frame):
-                words = self.ocr(*_RECIPE_GRID, frame=frame, threshold=0.35)
+                words = self.ocr(*_RECIPE_GRID, frame=frame)
                 for word in words:
                     if self._matches(key, word.name):
                         return None if self._card_dimmed(frame, word, key, words) else word
@@ -591,7 +589,7 @@ class HomeMillTask(HomeBuildingTask):
                 continue
             slots = [
                 (word.center(), amounts)
-                for word in self.ocr(*_PICKER_COUNTS, frame=frame, threshold=0.35)
+                for word in self.ocr(*_PICKER_COUNTS, frame=frame)
                 if (amounts := _amounts(word.name, unit_cost=self.UNIT_COST))
             ]
             if slots:
