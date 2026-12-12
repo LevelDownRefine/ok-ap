@@ -321,7 +321,7 @@ class MillProductionTests(unittest.TestCase):
         task.executor.frame = self.frame
         task.wait_until = Mock(side_effect=lambda condition, **kwargs: condition())
         self.assertTrue(task._produce_one("product_salt", 4))
-        self.assertIn(call(*mill._QUANTITY_MAX), task.click.call_args_list)
+        self.assertIn(call(*mill._QUANTITY_MAX, after_sleep=0.3), task.click.call_args_list)
         self.assertEqual(task.click.call_args_list[-1], call(*mill._START_BUTTON))
         self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 5, "settle_time": 1})
 
@@ -347,7 +347,7 @@ class MillProductionTests(unittest.TestCase):
         task.executor.exit_event.is_set.return_value = False
         task.active_time = Mock(side_effect=[0, 2, 4, 7])
         self.assertFalse(task._pick_material("product_wheat_flour"))
-        self.assertEqual(task.click.call_args_list, [call(*mill._INGREDIENT)] * 3)
+        self.assertEqual(task.click.call_args_list, [call(*mill._INGREDIENT, after_sleep=1)] * 3)
         task.send_key.assert_not_called()
 
     def test_round_rotates_across_refills_and_stops_after_all_recipes_fail(self):
