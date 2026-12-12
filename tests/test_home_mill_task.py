@@ -142,6 +142,7 @@ class MillScreenTests(unittest.TestCase):
         frame = fixture("home_mill/ja_mill.jpg", 176, 144)
         task = self.task
         self.assertTrue(task._in_mill(frame))
+        self.assertFalse(task._in_picker(frame))
         cards = task._words(frame, mill._RECIPE_GRID)
         for _, key in mill.PRODUCTS:
             with self.subTest(key=key):

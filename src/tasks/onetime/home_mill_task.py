@@ -12,7 +12,7 @@ from ok import Box, TaskDisabledException
 from src.data.feature_list import FeatureList
 from src.data.page import page_home_building
 from src.icons import Icons
-from src.tasks.home_orders.interface import clean, is_detail, item_name, material_choice_info
+from src.tasks.home_orders.interface import clean, is_detail, item_name
 from src.tasks.onetime.home_building_task import HomeBuildingTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
 
@@ -160,19 +160,9 @@ class HomeMillTask(HomeBuildingTask):
         """
         if frame is None:
             return False
-        # 短文本（如日文「使用」）或禁用按钮可能不满足按钮检测，沿用家园订单的弹窗识别。
-        if material_choice_info(frame) is not None:
-            return True
-        h, w = frame.shape[:2]
-        if np.median(frame[round(0.41 * h) : round(0.43 * h), round(0.49 * w) : round(0.51 * w)]) < 200:
-            return False
-        if any(
-            np.median(frame[int(y * h) - 3 : int(y * h) + 3, int(x * w) - 3 : int(x * w) + 3]) >= 120
-            for x, y in ((0.30, 0.20), (0.05, 0.50))
-        ):
-            return False
         return (
-            self.find_button(self.box_of_screen(*_PICKER_BUTTON_BOX), frame=frame, name="mill_material_use") is not None
+            self.find_one(FeatureList.confirm_button_2, box=self.box_of_screen(*_PICKER_BUTTON_BOX), frame=frame)
+            is not None
         )
 
     def _words(self, frame, box, *, enlarge=False):
