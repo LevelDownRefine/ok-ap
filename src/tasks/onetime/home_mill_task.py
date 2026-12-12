@@ -471,18 +471,25 @@ class HomeMillTask(HomeBuildingTask):
         return None
 
     def _pick_material(self, key):
-        self._tap(*_INGREDIENT)
-        for frame in self.loop(2, raise_if_time_out=False):
+        def popup():
+            frame = self.frame
             if self._in_picker(frame):
-                break
-            # 盐等固定原料打开物品详情。未识别到任何弹窗时不能默认选料成功。
+                return "picker"
             if frame is not None and is_detail(frame):
-                self.send_key("esc", after_sleep=0.4)
-                return True
-            self.sleep(0.15)
-        else:
+                return "detail"
+            return None
+
+        def click_ingredient():
+            self._tap(*_INGREDIENT)
+            self.sleep(1)
+
+        result = self.wait_until(popup, time_out=6, pre_action=click_ingredient, settle_time=0)
+        if not result:
             self.logger.info(f"磨坊跳过 {key}，未识别到选料弹窗或物品详情")
             return False
+        if result == "detail":
+            self.send_key("esc", after_sleep=0.4)
+            return True
 
         # 不同配方的选项数和起点不同。按实际库存文字定位，跳过库存不足的品质。
         enlarge = False

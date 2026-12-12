@@ -157,13 +157,16 @@ class MillScreenTests(unittest.TestCase):
         task = self.task
         self.assertTrue(task._in_picker(frame))
         closed = fixture("home_mill/ja_mill.jpg", 176, 144)
-        task.loop = Mock(side_effect=[[frame], [frame], [frame], [closed]])
+        task.executor.exit_event.is_set.return_value = False
+        task.executor.frame = frame
+        task.next_frame = Mock(return_value=frame)
+        task.loop = Mock(side_effect=[[frame], [frame], [closed]])
         self.assertTrue(task._pick_material("product_wheat_flour"))
         self.assertAlmostEqual(task.click.call_args_list[1].args[0], 658, delta=4)
         self.assertEqual(task.click.call_args_list[-1], call(*mill._PICKER_CONFIRM))
         task.click.reset_mock()
         task.config["优先高品质食材"] = True
-        task.loop.side_effect = [[frame], [frame], [frame]]
+        task.loop.side_effect = [[frame], [frame]]
         # 高品质原料足够，但画面仍选中左侧，不能确认错误品质。
         task._close_picker = Mock()
         self.assertFalse(task._pick_material("product_wheat_flour"))
@@ -176,14 +179,20 @@ class MillScreenTests(unittest.TestCase):
         self.assertTrue(task._in_picker(frame))
         closed = cv2.imread(str(ROOT / "ok_templates/screenshot_20261127_222930.png"))
         task._in_mill = Mock(side_effect=lambda f: f is closed)
-        task.loop = Mock(side_effect=[[frame], [frame], [frame], [closed]])
+        task.executor.exit_event.is_set.return_value = False
+        task.executor.frame = frame
+        task.next_frame = Mock(return_value=frame)
+        task.loop = Mock(side_effect=[[frame], [frame], [closed]])
         self.assertTrue(task._pick_material("product_wheat_flour"))
         self.assertAlmostEqual(task.click.call_args_list[1].args[0], 878, delta=4)
         self.assertEqual(task.click.call_args_list[-1], call(*mill._PICKER_CONFIRM))
         task.click.reset_mock()
         task.config["优先高品质食材"] = True
         # 右侧品质只有 3 个原料，不足两份，仍应选择左侧。
-        task.loop = Mock(side_effect=[[frame], [frame], [frame], [closed]])
+        task.executor.exit_event.is_set.return_value = False
+        task.executor.frame = frame
+        task.next_frame = Mock(return_value=frame)
+        task.loop = Mock(side_effect=[[frame], [frame], [closed]])
         self.assertTrue(task._pick_material("product_wheat_flour"))
         self.assertAlmostEqual(task.click.call_args_list[1].args[0], 878, delta=4)
 
@@ -332,10 +341,14 @@ class MillProductionTests(unittest.TestCase):
                 self.assertEqual(call(*mill._START_BUTTON) in task.click.call_args_list, expected)
                 task._quantity.assert_called_once_with(self.frame)
 
-    def test_unrecognized_material_popup_does_not_confirm_the_default_quality(self):
-        self.assertFalse(self.task._pick_material("product_wheat_flour"))
-        self.task.send_key.assert_not_called()
-        self.task.click.assert_called_once_with(*mill._INGREDIENT)
+    def test_missing_popup_retries_until_timeout_without_confirming(self):
+        task = self.task
+        task.executor.frame = self.frame
+        task.executor.exit_event.is_set.return_value = False
+        task.active_time = Mock(side_effect=[0, 2, 4, 7])
+        self.assertFalse(task._pick_material("product_wheat_flour"))
+        self.assertEqual(task.click.call_args_list, [call(*mill._INGREDIENT)] * 3)
+        task.send_key.assert_not_called()
 
     def test_round_rotates_across_refills_and_stops_after_all_recipes_fail(self):
         task = self.task
