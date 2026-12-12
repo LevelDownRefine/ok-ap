@@ -304,7 +304,7 @@ class MillProductionTests(unittest.TestCase):
         self.assertEqual(task.click.call_args_list.count(call(*mill._START_BUTTON)), 1)
         self.assertEqual(task.total_started, 0)
 
-    def test_max_start_requires_stable_drop_in_idle_count(self):
+    def test_salt_skips_picker_and_requires_stable_drop_in_idle_count(self):
         task = self.task
         task._find_recipe = Mock(return_value=Box(510, 250, 22, 22))
         task._select_recipe = Mock(return_value=True)
@@ -316,6 +316,7 @@ class MillProductionTests(unittest.TestCase):
         task.executor.frame = self.frame
         task.wait_until = Mock(side_effect=lambda condition, **kwargs: condition())
         self.assertTrue(task._produce_one("product_salt", 4))
+        task._pick_material.assert_not_called()
         self.assertIn(call(*mill._QUANTITY_MAX, after_sleep=0.3), task.click.call_args_list)
         self.assertEqual(task.click.call_args_list[-1], call(*mill._START_BUTTON))
         self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 5, "settle_time": 1})
@@ -332,7 +333,9 @@ class MillProductionTests(unittest.TestCase):
             with self.subTest(quantity=quantity):
                 task._quantity = Mock(return_value=quantity)
                 task.click.reset_mock()
+                task._pick_material.reset_mock()
                 self.assertEqual(task._produce_one("product_pie_flour", 4), expected)
+                task._pick_material.assert_called_once_with("product_pie_flour")
                 self.assertEqual(call(*mill._START_BUTTON) in task.click.call_args_list, expected)
                 task._quantity.assert_called_once_with(self.frame)
 

@@ -12,7 +12,7 @@ from ok import TaskDisabledException
 from src.data.feature_list import FeatureList
 from src.data.page import page_home_building
 from src.icons import Icons
-from src.tasks.home_orders.interface import clean, is_detail, item_name
+from src.tasks.home_orders.interface import clean, item_name
 from src.tasks.onetime.home_building_task import HomeBuildingTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
 
@@ -375,7 +375,8 @@ class HomeMillTask(HomeBuildingTask):
         if not self._select_recipe(card, recipe):
             self.logger.info(f"磨坊跳过 {recipe}，未确认配方选中")
             return False
-        if not self._pick_material(recipe):
+        # 盐只有一种品质，无需打开选料弹窗。
+        if recipe != "product_salt" and not self._pick_material(recipe):
             return False
         quantity = self._set_max(recipe, idle_count)
         if quantity is None:
@@ -554,34 +555,20 @@ class HomeMillTask(HomeBuildingTask):
             key: 目标配方标识，用于记录跳过原因。
 
         Returns:
-            确认选料并返回磨坊，或已关闭固定原料详情时返回 True。库存不足或未确认选料时返回 False。
+            确认选料并返回磨坊时返回 True。库存不足或未确认选料时返回 False。
 
         Raises:
             RuntimeError: 跳过配方时无法关闭选料弹窗。
         """
 
-        def popup():
-            """识别选料弹窗或固定原料详情。
-
-            Returns:
-                选料弹窗返回 picker，物品详情返回 detail，未命中返回 None。
-            """
-            frame = self.frame
-            if self._in_picker(frame):
-                return "picker"
-            if frame is not None and is_detail(frame):
-                return "detail"
-            return None
-
-        result = self.wait_until(
-            popup, time_out=6, pre_action=lambda: self.click(*_INGREDIENT, after_sleep=1), settle_time=0
-        )
-        if not result:
-            self.logger.info(f"磨坊跳过 {key}，未识别到选料弹窗或物品详情")
+        if not self.wait_until(
+            lambda: self._in_picker(self.frame),
+            time_out=6,
+            pre_action=lambda: self.click(*_INGREDIENT, after_sleep=1),
+            settle_time=0,
+        ):
+            self.logger.info(f"磨坊跳过 {key}，未识别到选料弹窗")
             return False
-        if result == "detail":
-            self.send_key("esc", after_sleep=0.4)
-            return True
 
         # 不同配方的选项数和起点不同。按实际库存文字定位，跳过库存不足的品质。
         for frame in self.loop(2, raise_if_time_out=False):
