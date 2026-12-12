@@ -209,11 +209,10 @@ class MillProductionTests(unittest.TestCase):
         self.task._recipe_offset = 0
         self.task.total_started = 0
 
-    def test_split_recipe_and_quality_title_match_across_locales_without_crossing_columns(self):
+    def test_recipe_and_quality_title_match_across_locales(self):
         task = self.task
         task.ocr.return_value = [
-            Box(551, 250, 40, 20, name="面粉"),
-            Box(504, 249, 44, 20, name="金麥"),
+            Box(504, 249, 87, 20, name="金麥面粉"),
             Box(900, 250, 20, 20, name="盐"),
         ]
         self.assertEqual(task._find_recipe("product_wheat_flour").name, "金麥面粉")
@@ -236,9 +235,9 @@ class MillProductionTests(unittest.TestCase):
         self.assertGreater(task.ocr.call_args.kwargs["frame"].shape[0], self.frame.shape[0])
         task.click.assert_not_called()
 
-    def test_enlarged_ocr_maps_split_card_back_to_screen(self):
+    def test_enlarged_ocr_maps_card_back_to_screen(self):
         task = self.task
-        task.ocr.side_effect = [[], [Box(100, 200, 80, 40, name="金麦"), Box(182, 200, 80, 40, name="面粉")]]
+        task.ocr.side_effect = [[], [Box(100, 200, 162, 40, name="金麦面粉")]]
         task.loop.return_value = [self.frame, self.frame]
         card = task._find_recipe("product_wheat_flour")
         self.assertEqual(card.center(), (552, 261))

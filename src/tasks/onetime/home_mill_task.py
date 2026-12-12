@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 from typing import Final
 
 import cv2
@@ -13,7 +12,7 @@ from ok import Box, TaskDisabledException
 from src.data.feature_list import FeatureList
 from src.data.page import page_home_building
 from src.icons import Icons
-from src.tasks.home_orders.interface import is_detail, item_name, material_choice_info
+from src.tasks.home_orders.interface import clean, is_detail, item_name, material_choice_info
 from src.tasks.onetime.home_building_task import HomeBuildingTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
 
@@ -45,18 +44,6 @@ PRODUCTS = (
 PRODUCT_LABELS = {key: label for label, key in PRODUCTS}
 
 
-def normalize(text) -> str:
-    """统一 OCR 文本格式。
-
-    Args:
-        text: 待处理的识别文本。
-
-    Returns:
-        去除空白并统一全半角和大小写的字符串。
-    """
-    return "".join(unicodedata.normalize("NFKC", text or "").split()).casefold()
-
-
 def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | None:
     """解析选料弹窗中的库存和用量。
 
@@ -67,7 +54,7 @@ def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | 
     Returns:
         库存和用量组成的二元组。无法解析或用量为零时返回 None。
     """
-    text = normalize(text).replace("⁄", "/").replace("∕", "/")
+    text = clean(text).casefold().replace("⁄", "/").replace("∕", "/")
     if unit_cost is not None and "/" not in text:
         text = f"{text}/{unit_cost}"
     match = re.fullmatch(r"(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([km万萬]?)/(\d{1,3}(?:,\d{3})+|\d+)", text)
@@ -79,37 +66,6 @@ def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | 
         return None
     scale = {"": 1, "k": 1000, "m": 1000000, "万": 10000, "萬": 10000}[unit]
     return float(whole.replace(",", "") + (decimal or "")) * scale, total
-
-
-def _join_words(words: list[Box]) -> list[Box]:
-    """合并同一行相邻的 OCR 文本片段。
-
-    Args:
-        words: 待合并的文字框列表。
-
-    Returns:
-        合并后的文字框列表，保留不同卡片的独立位置。
-    """
-    lines: list[Box] = []
-    for word in sorted(words, key=lambda b: b.x):
-        if not word.name:
-            continue
-        for i, line in enumerate(lines):
-            height = max(line.height, word.height)
-            gap = word.x - (line.x + line.width)
-            if not -height * 0.3 <= gap <= height or abs(line.center()[1] - word.center()[1]) > height * 0.45:
-                continue
-            lines[i] = Box(
-                line.x,
-                min(line.y, word.y),
-                to_x=word.x + word.width,
-                to_y=max(line.y + line.height, word.y + word.height),
-                name=f"{line.name}{word.name}",
-            )
-            break
-        else:
-            lines.append(word)
-    return lines
 
 
 class HomeMillTask(HomeBuildingTask):
@@ -220,7 +176,7 @@ class HomeMillTask(HomeBuildingTask):
         )
 
     def _words(self, frame, box, *, enlarge=False):
-        """识别指定区域的文字并合并相邻片段。
+        """识别指定区域的文字。
 
         Args:
             frame: 当前游戏画面。
@@ -233,14 +189,14 @@ class HomeMillTask(HomeBuildingTask):
         if frame is None:
             return []
         if not enlarge:
-            return _join_words(self.ocr(*box, frame=frame, threshold=0.35))
+            return self.ocr(*box, frame=frame, threshold=0.35)
         # ok-script 的 target_height 只做缩小。小字漏检时放大局部，再映射回原帧。
         h, w = frame.shape[:2]
         left, top, right, bottom = (round(v * size) for v, size in zip(box, (w, h, w, h), strict=True))
         crop = cv2.resize(frame[top:bottom, left:right], None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
         return [
             Box(left + word.x / 2, top + word.y / 2, word.width / 2, word.height / 2, name=word.name)
-            for word in _join_words(self.ocr(frame=crop, threshold=0.35))
+            for word in self.ocr(frame=crop, threshold=0.35)
         ]
 
     def _matches(self, key, text, *, suffix=False):
@@ -257,10 +213,10 @@ class HomeMillTask(HomeBuildingTask):
         # 游戏和脚本可以使用不同语言。保留原文供日文匹配，同时兼容简繁混识。
         module = self.lang.home_order if key == "queue_idle" else self.lang.home_mill
         matchers = self.fix_match_regex(module.matchers_for_all_locales(key))
-        for value in {normalize(text), normalize(item_name(text))}:
+        for value in {clean(text).casefold(), item_name(text).casefold()}:
             for matcher in matchers:
                 if isinstance(matcher, str):
-                    expected = normalize(matcher)
+                    expected = clean(matcher).casefold()
                     if value == expected or (suffix and value.endswith(expected)):
                         return True
                 elif suffix:
@@ -533,7 +489,7 @@ class HomeMillTask(HomeBuildingTask):
             识别到的整数份数，无法确定唯一数字时返回 None。
         """
         words = self._words(frame, _QUANTITY)
-        value = normalize(words[0].name) if len(words) == 1 else ""
+        value = clean(words[0].name) if len(words) == 1 else ""
         return int(value) if value.isdecimal() else None
 
     def _card_level(self, frame, word):
