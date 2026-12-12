@@ -46,12 +46,27 @@ PRODUCT_LABELS = {key: label for label, key in PRODUCTS}
 
 
 def normalize(text) -> str:
-    """OCR 文本归一化：全角转半角、去掉空白、忽略大小写。"""
+    """统一 OCR 文本格式。
+
+    Args:
+        text: 待处理的识别文本。
+
+    Returns:
+        去除空白并统一全半角和大小写的字符串。
+    """
     return "".join(unicodedata.normalize("NFKC", text or "").split()).casefold()
 
 
 def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | None:
-    """选料弹窗可能只显示库存，此时用配方单份用量补充分母。"""
+    """解析选料弹窗中的库存和用量。
+
+    Args:
+        text: 库存文本，可带单位和分母。
+        unit_cost: 仅显示库存时使用的单份用量。
+
+    Returns:
+        库存和用量组成的二元组。无法解析或用量为零时返回 None。
+    """
     text = normalize(text).replace("⁄", "/").replace("∕", "/")
     if unit_cost is not None and "/" not in text:
         text = f"{text}/{unit_cost}"
@@ -67,7 +82,14 @@ def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | 
 
 
 def _join_words(words: list[Box]) -> list[Box]:
-    """按从左到右的顺序合并同一行相邻碎片，保留跨列卡片和上下两行的独立位置。"""
+    """合并同一行相邻的 OCR 文本片段。
+
+    Args:
+        words: 待合并的文字框列表。
+
+    Returns:
+        合并后的文字框列表，保留不同卡片的独立位置。
+    """
     lines: list[Box] = []
     for word in sorted(words, key=lambda b: b.x):
         if not word.name:
@@ -102,6 +124,12 @@ class HomeMillTask(HomeBuildingTask):
     MIN_BATCH_SIZE: Final = 2
 
     def __init__(self, *args, **kwargs):
+        """初始化磨坊生产配置。
+
+        Args:
+            *args: 传给建筑任务基类的位置参数。
+            **kwargs: 传给建筑任务基类的关键字参数。
+        """
         super().__init__(*args, **kwargs)
         self.name = "磨坊生产"
         self.description = "在家园中枢的磨坊里按优先级自动生产。"
@@ -129,6 +157,11 @@ class HomeMillTask(HomeBuildingTask):
         )
 
     def is_building_open(self) -> bool:
+        """等待翻书动画结束并检查磨坊页面。
+
+        Returns:
+            识别到磨坊操作界面时返回 True。
+        """
         # 翻书动画可能超过基类点击后的等待时间。等图标落位，避免基类再次点击详情页。
         if self._in_mill(self.frame):
             return True
@@ -141,6 +174,14 @@ class HomeMillTask(HomeBuildingTask):
         return False
 
     def _in_mill(self, frame) -> bool:
+        """根据磨坊图标和页面状态判断是否已进入磨坊。
+
+        Args:
+            frame: 待检查的游戏画面。
+
+        Returns:
+            命中磨坊图标且已离开建筑管理页时返回 True。
+        """
         # 网格滚动时同一图标也可能经过详情页左侧，需排除建筑管理页。
         if frame is None:
             return False
@@ -153,6 +194,14 @@ class HomeMillTask(HomeBuildingTask):
         return icon is not None and not self._ui_page_appear_in_frame(page_home_building, frame)
 
     def _in_picker(self, frame) -> bool:
+        """检查选料弹窗是否打开。
+
+        Args:
+            frame: 待检查的游戏画面。
+
+        Returns:
+            识别到选料弹窗时返回 True。
+        """
         if frame is None:
             return False
         # 短文本（如日文「使用」）或禁用按钮可能不满足按钮检测，沿用家园订单的弹窗识别。
@@ -171,6 +220,16 @@ class HomeMillTask(HomeBuildingTask):
         )
 
     def _words(self, frame, box, *, enlarge=False):
+        """识别指定区域的文字并合并相邻片段。
+
+        Args:
+            frame: 当前游戏画面。
+            box: 相对屏幕的左、上、右、下边界。
+            enlarge: 是否将区域放大两倍后识别。
+
+        Returns:
+            映射到原图坐标的文字框列表。没有画面时返回空列表。
+        """
         if frame is None:
             return []
         if not enlarge:
@@ -185,6 +244,16 @@ class HomeMillTask(HomeBuildingTask):
         ]
 
     def _matches(self, key, text, *, suffix=False):
+        """按各语言的匹配规则检查识别文本。
+
+        Args:
+            key: 语言资源中的匹配键。
+            text: OCR 识别文本。
+            suffix: 是否只要求末尾匹配，以兼容品质前缀。
+
+        Returns:
+            任一语言的规则命中时返回 True。
+        """
         # 游戏和脚本可以使用不同语言。保留原文供日文匹配，同时兼容简繁混识。
         module = self.lang.home_order if key == "queue_idle" else self.lang.home_mill
         matchers = self.fix_match_regex(module.matchers_for_all_locales(key))
@@ -202,12 +271,18 @@ class HomeMillTask(HomeBuildingTask):
         return False
 
     def _leave_interrupted_mill(self):
+        """关闭残留的选料弹窗，若仍在磨坊则退回建筑管理。"""
         self._close_picker()
         if self._in_mill(self.next_frame()):
             self.send_key("esc", after_sleep=1)
             self.ui_ensure(page_home_building)
 
     def run(self) -> None:
+        """按配置收取家园产物并查找磨坊。
+
+        Raises:
+            RuntimeError: 未找到磨坊或无法确认磨坊操作。
+        """
         self.total_started = 0
         self._recipe_offset = 0
         self._mill_found = False
@@ -241,6 +316,7 @@ class HomeMillTask(HomeBuildingTask):
             raise
 
     def _claim_home_daily(self):
+        """尝试收取家园产物，收取失败时记录警告并继续磨坊任务。"""
         # claim 自己通过页面拓扑回到家园中枢。
         try:
             task = self.get_task_by_class(HomeDailyTask)
@@ -252,6 +328,7 @@ class HomeMillTask(HomeBuildingTask):
             self.log_warning(f"Home daily claim failed, continue with the mill: {exc}")
 
     def _wait_next_round(self):
+        """等待配置的间隔，自动模式下等待空位或领取按钮出现。"""
         try:
             interval = self.config_float("循环间隔(秒)")
         except ValueError:
@@ -290,9 +367,22 @@ class HomeMillTask(HomeBuildingTask):
         )
 
     def _wait_idle_count(self, accept_idle=None, settle_time: float = 0, raise_on_timeout: bool = True) -> int | None:
-        """等待可用的空位计数，可要求结果持续符合条件。"""
+        """等待生产队列的空位数量满足条件。
+
+        Args:
+            accept_idle: 接收空位数的判定函数，省略时接受任意有效计数。
+            settle_time: 判定条件需要连续满足的秒数。
+            raise_on_timeout: 超时时是否抛出异常。
+
+        Returns:
+            满足条件的空位数，0 表示队列已满。关闭超时异常后，超时返回 None。
+
+        Raises:
+            RuntimeError: 等待超时且启用了超时异常。
+        """
 
         def match_idle_count():
+            """用单元素元组保留零空位这一有效结果。"""
             frame = self.frame
             if self._in_mill(frame):
                 free = self._count_idle_slots(frame)
@@ -348,7 +438,15 @@ class HomeMillTask(HomeBuildingTask):
         return True
 
     def _produce_one(self, recipe: str, idle_count: int) -> bool:
-        """尝试排产一批，空位稳定减少一个后才算成功。"""
+        """尝试将一批产物加入队列。
+
+        Args:
+            recipe: 目标配方标识。
+            idle_count: 排产前的空位数。
+
+        Returns:
+            空位减少一个并持续一秒时返回 True，跳过配方或未确认排产时返回 False。
+        """
         card = self._find_recipe(recipe)
         if card is None:
             return False
@@ -369,7 +467,15 @@ class HomeMillTask(HomeBuildingTask):
         return True
 
     def _set_max(self, recipe: str, idle_count: int) -> int | None:
-        """点击 MAX，返回达到最低批量的生产份数。"""
+        """点击 MAX 并核对生产数量。
+
+        Args:
+            recipe: 当前选中的配方标识。
+            idle_count: 排产前的空位数，用于检查队列是否变化。
+
+        Returns:
+            达到最低批量的生产份数，超时仍无法确认时返回 None。
+        """
         self.click(*_QUANTITY_MAX, after_sleep=0.3)
         quantity = None
         for frame in self.loop(3, raise_if_time_out=False):
@@ -386,6 +492,15 @@ class HomeMillTask(HomeBuildingTask):
         return None
 
     def _select_recipe(self, card, key):
+        """点击配方卡片并核对详情标题。
+
+        Args:
+            card: 配方名称的文字框。
+            key: 目标配方标识。
+
+        Returns:
+            详情标题匹配目标配方时返回 True。
+        """
         x, y = card.center()
         for dx in (0.09, 0.0):
             self.click(int(x + dx * self.width), int(y))
@@ -396,16 +511,41 @@ class HomeMillTask(HomeBuildingTask):
         return False
 
     def _detail_matches(self, frame, key):
+        """检查详情标题是否以目标产物名称结尾。
+
+        Args:
+            frame: 当前磨坊画面。
+            key: 目标配方标识。
+
+        Returns:
+            标题匹配时返回 True。
+        """
         # 详情可能带品质前缀。只匹配标题末尾，防止西语 sal 命中 salsa de tomate。
         return any(self._matches(key, word.name, suffix=True) for word in self._words(frame, _DETAIL_TITLE))
 
     def _quantity(self, frame):
+        """读取生产数量框中的份数。
+
+        Args:
+            frame: 当前磨坊画面。
+
+        Returns:
+            识别到的整数份数，无法确定唯一数字时返回 None。
+        """
         words = self._words(frame, _QUANTITY)
         value = normalize(words[0].name) if len(words) == 1 else ""
         return int(value) if value.isdecimal() else None
 
     def _card_level(self, frame, word):
-        """卡片标题上方那块底色的平均亮度；取不到返回 None。"""
+        """测量配方标题上方的背景亮度。
+
+        Args:
+            frame: 当前磨坊画面。
+            word: 配方标题的文字框。
+
+        Returns:
+            区域平均亮度，区域为空时返回 None。
+        """
         h, w = frame.shape[:2]
         cx, cy = word.center()
         x1, x2 = max(int(cx - 0.02 * w), 0), max(int(cx + 0.02 * w), 0)
@@ -414,7 +554,16 @@ class HomeMillTask(HomeBuildingTask):
         return float(roi.mean()) if roi.size else None
 
     def _product_levels(self, frame, words, exclude=None) -> list[float]:
-        """同一帧里产物卡片的底色亮度，用于相对判定（排除被比较的那张卡）。"""
+        """收集同一画面中其他配方卡片的亮度。
+
+        Args:
+            frame: 当前磨坊画面。
+            words: 配方区域内的文字框列表。
+            exclude: 需要排除的目标文字框。
+
+        Returns:
+            可用于比较的卡片背景亮度列表。
+        """
         levels = []
         for word in words:
             if word is exclude:
@@ -427,10 +576,16 @@ class HomeMillTask(HomeBuildingTask):
         return levels
 
     def _card_dimmed(self, frame, word, key=None, words=None) -> bool:
-        """灰色卡片 = 该产物所有品质都没有原料。取标题上方那块卡片底色判断。
+        """按固定亮度阈值或同帧其他卡片的亮度判断配方是否置灰。
 
-        默认绝对亮度（1080p SDR 实测）。``灰卡用相对亮度判定`` 打开时改成「比同帧其它
-        卡片暗 _CARD_DIM_DELTA 以上」，避免 HDR / 色彩增强下整体亮度漂移导致误判。
+        Args:
+            frame: 当前磨坊画面。
+            word: 目标配方标题的文字框。
+            key: 用于日志的配方标识。
+            words: 同帧文字框列表，省略时按需重新识别。
+
+        Returns:
+            确认卡片置灰时返回 True，亮度信息不足时返回 False。
         """
         level = self._card_level(frame, word)
         if level is None:
@@ -452,6 +607,14 @@ class HomeMillTask(HomeBuildingTask):
         return dimmed
 
     def _find_recipe(self, key):
+        """在配方列表中查找可选卡片。
+
+        Args:
+            key: 目标配方标识。
+
+        Returns:
+            配方标题的文字框，卡片置灰或查找超时时返回 None。
+        """
         enlarge = False
         for frame in self.loop(3, raise_if_time_out=False):
             if self._in_mill(frame):
@@ -465,7 +628,24 @@ class HomeMillTask(HomeBuildingTask):
         return None
 
     def _pick_material(self, key):
+        """按品质偏好选择库存足够生产最低批量的原料。
+
+        Args:
+            key: 目标配方标识，用于记录跳过原因。
+
+        Returns:
+            确认选料并返回磨坊，或已关闭固定原料详情时返回 True。库存不足或未确认选料时返回 False。
+
+        Raises:
+            RuntimeError: 跳过配方时无法关闭选料弹窗。
+        """
+
         def popup():
+            """识别选料弹窗或固定原料详情。
+
+            Returns:
+                选料弹窗返回 picker，物品详情返回 detail，未命中返回 None。
+            """
             frame = self.frame
             if self._in_picker(frame):
                 return "picker"
@@ -528,6 +708,16 @@ class HomeMillTask(HomeBuildingTask):
 
     @staticmethod
     def _slot_selected(frame, x, y):
+        """检查原料槽上边缘的金色选中标记。
+
+        Args:
+            frame: 选料弹窗画面。
+            x: 库存文字中心的横坐标，单位为像素。
+            y: 库存文字中心的纵坐标，单位为像素。
+
+        Returns:
+            检测到连续的金色高亮时返回 True。
+        """
         # 选中槽位的上边缘有一条连续的金色高亮，避免点空后确认了默认品质。
         h, w = frame.shape[:2]
         strip = frame[y - round(0.126 * h) : y - round(0.086 * h), x - round(0.019 * w) : x + round(0.019 * w)]
@@ -536,6 +726,11 @@ class HomeMillTask(HomeBuildingTask):
         return bool((gold > 0).mean(axis=1).max() > 0.5)
 
     def _close_picker(self):
+        """关闭已打开的选料弹窗并等待其消失。
+
+        Raises:
+            RuntimeError: 点击关闭后仍未确认弹窗消失。
+        """
         if not self._in_picker(self.next_frame()):
             return
         self.click(*_PICKER_CLOSE)
