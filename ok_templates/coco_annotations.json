@@ -371,6 +371,18 @@
       "file_name": "screenshot_20261127_222930.png",
       "width": 1920,
       "height": 1080
+    },
+    {
+      "id": 84,
+      "file_name": "home_mill_recipes.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 85,
+      "file_name": "home_mill_material.png",
+      "width": 1924,
+      "height": 1082
     }
   ],
   "annotations": [
@@ -1569,6 +1581,123 @@
       ],
       "area": 2970,
       "iscrowd": 0
+    },
+    {
+      "id": 154,
+      "image_id": 84,
+      "category_id": 103,
+      "bbox": [
+        701,
+        258,
+        96,
+        91
+      ],
+      "area": 8736,
+      "iscrowd": 0
+    },
+    {
+      "id": 155,
+      "image_id": 84,
+      "category_id": 104,
+      "bbox": [
+        1035,
+        269,
+        109,
+        72
+      ],
+      "area": 7848,
+      "iscrowd": 0
+    },
+    {
+      "id": 156,
+      "image_id": 84,
+      "category_id": 105,
+      "bbox": [
+        711,
+        414,
+        89,
+        76
+      ],
+      "area": 6764,
+      "iscrowd": 0
+    },
+    {
+      "id": 157,
+      "image_id": 84,
+      "category_id": 106,
+      "bbox": [
+        1049,
+        411,
+        86,
+        78
+      ],
+      "area": 6708,
+      "iscrowd": 0
+    },
+    {
+      "id": 158,
+      "image_id": 84,
+      "category_id": 107,
+      "bbox": [
+        701,
+        547,
+        96,
+        84
+      ],
+      "area": 8064,
+      "iscrowd": 0
+    },
+    {
+      "id": 159,
+      "image_id": 84,
+      "category_id": 108,
+      "bbox": [
+        1043,
+        556,
+        96,
+        71
+      ],
+      "area": 6816,
+      "iscrowd": 0
+    },
+    {
+      "id": 160,
+      "image_id": 84,
+      "category_id": 109,
+      "bbox": [
+        699,
+        704,
+        103,
+        70
+      ],
+      "area": 7210,
+      "iscrowd": 0
+    },
+    {
+      "id": 161,
+      "image_id": 84,
+      "category_id": 110,
+      "bbox": [
+        845,
+        241,
+        28,
+        24
+      ],
+      "area": 672,
+      "iscrowd": 0
+    },
+    {
+      "id": 162,
+      "image_id": 85,
+      "category_id": 111,
+      "bbox": [
+        621,
+        360,
+        80,
+        18
+      ],
+      "area": 1440,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -2024,6 +2153,51 @@
     {
       "id": 102,
       "name": "home_production_idle",
+      "supercategory": ""
+    },
+    {
+      "id": 103,
+      "name": "home_mill_salt",
+      "supercategory": ""
+    },
+    {
+      "id": 104,
+      "name": "home_mill_wheat_flour",
+      "supercategory": ""
+    },
+    {
+      "id": 105,
+      "name": "home_mill_moon_potato",
+      "supercategory": ""
+    },
+    {
+      "id": 106,
+      "name": "home_mill_wolf_pepper",
+      "supercategory": ""
+    },
+    {
+      "id": 107,
+      "name": "home_mill_tomato_sauce",
+      "supercategory": ""
+    },
+    {
+      "id": 108,
+      "name": "home_mill_corn_flour",
+      "supercategory": ""
+    },
+    {
+      "id": 109,
+      "name": "home_mill_pie_flour",
+      "supercategory": ""
+    },
+    {
+      "id": 110,
+      "name": "home_mill_recipe_selected",
+      "supercategory": ""
+    },
+    {
+      "id": 111,
+      "name": "home_mill_material_selected",
       "supercategory": ""
     }
   ]
