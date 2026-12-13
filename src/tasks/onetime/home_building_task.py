@@ -1,7 +1,5 @@
 """家园建筑列表扫描与任务基类。"""
 
-from __future__ import annotations
-
 from typing import Final
 
 from ok.feature.Box import Box
@@ -40,9 +38,9 @@ class HomeBuildingTask(BaseGameTask):
         super().__init__(*args, **kwargs)
         self.queue = ProductionQueue(self)
 
-    def is_building_open(self, frame=None) -> bool:
+    def is_building_open(self) -> bool:
         """判断生产队列是否可见。"""
-        return self.find_one(FeatureList.home_production_queue, box=self.box_of_screen(0.175, 0.65, 0.26, 0.81), threshold=0.8, frame=frame) is not None
+        return self.find_one(FeatureList.home_production_queue, box=self.box_of_screen(0.175, 0.65, 0.26, 0.81), threshold=0.8) is not None
 
     def wait_building_open(self, pre_action=None) -> None:
         """等待普通布局或锻造铺的生产队列出现。
@@ -145,22 +143,18 @@ class ProductionQueue:
     def __init__(self, task: HomeBuildingTask):
         self.task = task
 
-    def get_available_num(self, frame) -> int | None:
+    def get_available_num(self) -> int | None:
         """统计单帧中的空位。
 
-        Args:
-            frame: 建筑详情画面。
-
         Returns:
-            空位数，满队列返回 0，无画面返回 None。
+            空位数，满队列返回 0，无法确认建筑页面时返回 None。
         """
-        if frame is None:
+        if not self.task.is_building_open():
             return None
         return len(
             self.task.find_feature(
                 FeatureList.home_production_idle,
                 box=self.task.box_of_screen(*self.IDLE_SLOT_BOX),
-                frame=frame,
                 limit=self.CAPACITY,
             )
         )
@@ -175,10 +169,8 @@ class ProductionQueue:
             RuntimeError: 超时仍未取得有效画面。
         """
         for frame in self.task.loop(10, raise_if_time_out=False):
-            if frame is not None and self.task.is_building_open(frame):
-                count = self.get_available_num(frame)
-                if count is not None:
-                    return count
+            if frame is not None and (count := self.get_available_num()) is not None:
+                return count
         raise RuntimeError(self.task.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
 
     def wait_update(
@@ -200,8 +192,7 @@ class ProductionQueue:
 
         def updated():
             nonlocal current
-            frame = self.task.frame
-            current = self.get_available_num(frame) if frame is not None and self.task.is_building_open(frame) else None
+            current = self.get_available_num()
             if current is None:
                 return False
             return current > previous if expected is None else current == expected
@@ -257,20 +248,16 @@ class MaterialPicker:
         self.task = task
         self._selected: Box | None = None
 
-    def is_open(self, frame) -> bool:
+    def is_open(self) -> bool:
         """检查选料弹窗是否打开。
-
-        Args:
-            frame: 待检查的游戏画面。
 
         Returns:
             识别到选料弹窗时返回 True。
         """
-        if frame is None:
+        if self.task.frame is None:
             return False
         return (
-            self.task.find_one(FeatureList.confirm_button_2, box=self.task.box_of_screen(*self.BUTTON_BOX), frame=frame)
-            is not None
+            self.task.find_one(FeatureList.confirm_button_2, box=self.task.box_of_screen(*self.BUTTON_BOX)) is not None
         )
 
     def ensure_open(self) -> bool:
@@ -278,7 +265,7 @@ class MaterialPicker:
         self._selected = None
         return bool(
             self.task.wait_until(
-                lambda: self.is_open(self.task.frame),
+                self.is_open,
                 time_out=10,
                 settle_time=0,
                 post_action=lambda: self.task.click(*self.INGREDIENT, after_sleep=1),
@@ -297,10 +284,10 @@ class MaterialPicker:
         self._selected = None
         x, y = material.center()
         for frame in self.task.loop(10, raise_if_time_out=False):
-            if not self.is_open(frame):
+            if frame is None or not self.is_open():
                 self.task.sleep(0.15)
                 continue
-            if self._slot_selected(frame, x, y):
+            if self._slot_selected(x, y):
                 self._selected = material
                 return True
             self.task.click(x, y - round(0.05 * self.task.height), after_sleep=0.5)
@@ -312,23 +299,24 @@ class MaterialPicker:
             return False
         clicked = False
         for frame in self.task.loop(10, raise_if_time_out=False):
-            if self.is_open(frame):
-                if not self._slot_selected(frame, *self._selected.center()):
+            if frame is None:
+                continue
+            if self.is_open():
+                if not self._slot_selected(*self._selected.center()):
                     return False
                 self.task.click(*self.CONFIRM, after_sleep=0.5)
                 clicked = True
-            elif clicked and frame is not None and self.task.is_building_open(frame):
+            elif clicked and self.task.is_building_open():
                 self._selected = None
                 return True
             else:
                 self.task.sleep(0.15)
         return False
 
-    def _slot_selected(self, frame, x, y) -> bool:
+    def _slot_selected(self, x, y) -> bool:
         """匹配库存数字上方的品质卡选中框。
 
         Args:
-            frame: 选料弹窗画面。
             x: 库存数字中心的横坐标，单位为像素。
             y: 库存数字中心的纵坐标，单位为像素。
 
@@ -337,7 +325,7 @@ class MaterialPicker:
         """
         x, y = x / self.task.width, y / self.task.height
         area = self.task.box_of_screen(x - 0.03, y - 0.13, x + 0.03, y - 0.09)
-        return self.task.find_one(FeatureList.home_mill_material_selected, box=area, frame=frame) is not None
+        return self.task.find_one(FeatureList.home_mill_material_selected, box=area) is not None
 
     def ensure_close(self, require_picker: bool = False) -> bool:
         """关闭选料弹窗，连续两帧未见按钮才确认关闭。
@@ -355,12 +343,10 @@ class MaterialPicker:
             if frame is None:
                 absent = False
                 continue
-            picker_visible = self.is_open(frame)
+            picker_visible = self.is_open()
             if picker_visible:
                 require_picker = False
-            if not require_picker and (
-                close := self.task.find_one(FeatureList.home_claim_cross, box=area, frame=frame)
-            ):
+            if not require_picker and (close := self.task.find_one(FeatureList.home_claim_cross, box=area)):
                 self.task.click_box(close, after_sleep=0.5)
                 absent = False
                 continue

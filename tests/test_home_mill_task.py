@@ -36,6 +36,13 @@ def fixture(filename, x, y):
     return frame
 
 
+def cached_frames(task, *frames):
+    """模拟 loop 每次迭代更新任务的当前画面。"""
+    for frame in frames:
+        task.executor.frame = frame
+        yield frame
+
+
 def task_for_test():
     executor = Mock(config=config, locale="en_US", pause_start=None, text_fix={}, ocr_po_translation=None)
     executor.method.width, executor.method.height = 1920, 1080
@@ -105,11 +112,13 @@ class MillScreenTests(unittest.TestCase):
         # 模拟第一列图标滚进详情判定区，右侧建筑管理标识仍在。
         grid[:, :1500] = np.roll(grid[:, :1500], -105, axis=0)
         self.assertTrue(self.task._ui_page_appear_in_frame(page_home_building, grid))
-        self.assertFalse(self.task._in_mill(grid))
+        self.task.executor.frame = grid
+        self.assertFalse(self.task._in_mill())
         grid[:, 1500:] = 0
         self.task.executor.frame = grid
-        self.assertTrue(self.task._in_mill(grid))
-        self.assertFalse(self.task._in_mill(None))
+        self.assertTrue(self.task._in_mill())
+        self.task.executor.frame = None
+        self.assertFalse(self.task._in_mill())
 
     def test_open_waits_for_book_animation_before_allowing_another_click(self):
         frame = fixture("home_mill/ja_mill.jpg", 176, 144)
@@ -139,7 +148,8 @@ class MillScreenTests(unittest.TestCase):
         ):
             frame = cv2.imread(str(ROOT / f"ok_templates/screenshot_{name}.png"))
             self.assertTrue(self.task._ui_page_appear_in_frame(page, frame))
-            self.assertFalse(self.task._in_mill(frame))
+            self.task.executor.frame = frame
+            self.assertFalse(self.task._in_mill())
 
     def test_queue_edge_distinguishes_building_details_from_overlays(self):
         task = self.task
@@ -171,7 +181,7 @@ class MillScreenTests(unittest.TestCase):
         task = self.task
         picker = fixture("home_mill/ja_picker.jpg", 300, 246)
         mill_frame = fixture("home_mill/ja_mill.jpg", 176, 144)
-        task.loop = Mock(return_value=[picker, picker, mill_frame, mill_frame])
+        task.loop = Mock(return_value=cached_frames(task, picker, picker, mill_frame, mill_frame))
         task.click_box = Mock()
         task.picker.ensure_close(require_picker=True)
         self.assertEqual(task.click_box.call_count, 2)
@@ -182,38 +192,41 @@ class MillScreenTests(unittest.TestCase):
         assert frame is not None
         task = self.task
         task.executor.method.width, task.executor.method.height = frame.shape[1], frame.shape[0]
-        self.assertTrue(task.picker.is_open(frame))
-        selected = [task.picker._slot_selected(frame, x, 490) for x in (660, 807, 954, 1102, 1249)]
+        task.executor.frame = frame
+        self.assertTrue(task.picker.is_open())
+        selected = [task.picker._slot_selected(x, 490) for x in (660, 807, 954, 1102, 1249)]
         self.assertEqual(selected, [True, False, False, False, False])
 
     def test_japanese_mill_icons_selection_and_mixed_queue(self):
         frame = fixture("home_mill/ja_mill.jpg", 176, 144)
         task = self.task
         task.loop = Mock(return_value=[frame])
-        self.assertTrue(task._in_mill(frame))
-        self.assertFalse(task.picker.is_open(frame))
+        task.executor.frame = frame
+        self.assertTrue(task.is_building_open())
+        self.assertFalse(task.picker.is_open())
         for _, recipe in mill.PRODUCTS:
             with self.subTest(recipe=recipe):
                 card = task._find_recipe(recipe)
                 self.assertIsNotNone(card)
-                self.assertEqual(task._recipe_selected(frame, card), recipe == FeatureList.home_mill_tomato_sauce)
-        self.assertEqual(task.queue.get_available_num(frame), 1)
-        self.assertEqual(task._quantity(frame), 1)
+                self.assertEqual(task._recipe_selected(card), recipe == FeatureList.home_mill_tomato_sauce)
+        self.assertEqual(task.queue.get_available_num(), 1)
+        self.assertEqual(task._quantity(), 1)
 
     def test_mill_picker_reads_plain_stock_and_requires_highlight(self):
         frame = fixture("home_mill/ja_picker.jpg", 300, 246)
         task = self.task
-        self.assertTrue(task.picker.is_open(frame))
+        task.executor.frame = frame
+        self.assertTrue(task.picker.is_open())
         closed = fixture("home_mill/ja_mill.jpg", 176, 144)
         task.executor.exit_event.is_set.return_value = False
-        task.executor.frame = frame
         task.next_frame = Mock(return_value=frame)
-        task.loop = Mock(side_effect=[[frame], [frame], [frame, closed]])
+        task.loop = Mock(side_effect=[[frame], [frame], cached_frames(task, frame, closed)])
         self.assertTrue(task._pick_material(FeatureList.home_mill_wheat_flour))
         self.assertEqual(task.click.call_count, 1)
         self.assertEqual(task.click.call_args_list[-1], call(*task.picker.CONFIRM, after_sleep=0.5))
         task.click.reset_mock()
         task.config["优先高品质食材"] = True
+        task.executor.frame = frame
         task.loop.side_effect = [[frame], [frame]]
         # 高品质原料足够，但画面仍选中左侧，不能确认错误品质。
         task.picker.ensure_close = Mock()
@@ -224,13 +237,13 @@ class MillScreenTests(unittest.TestCase):
     def test_picker_uses_real_stock_positions_and_confirms_only_the_highlighted_slot(self):
         frame = fixture("home_orders/ja_material_choice.jpg", 300, 246)
         task = self.task
-        self.assertTrue(task.picker.is_open(frame))
-        closed = cv2.imread(str(ROOT / "ok_templates/screenshot_20261127_222930.png"))
-        task._in_mill = Mock(side_effect=lambda f: f is closed)
-        task.executor.exit_event.is_set.return_value = False
         task.executor.frame = frame
+        self.assertTrue(task.picker.is_open())
+        closed = cv2.imread(str(ROOT / "ok_templates/screenshot_20261127_222930.png"))
+        task.is_building_open = Mock(side_effect=lambda: task.frame is closed)
+        task.executor.exit_event.is_set.return_value = False
         task.next_frame = Mock(return_value=frame)
-        task.loop = Mock(side_effect=[[frame], [frame], [frame, closed]])
+        task.loop = Mock(side_effect=[[frame], [frame], cached_frames(task, frame, closed)])
         self.assertTrue(task._pick_material(FeatureList.home_mill_wheat_flour))
         self.assertEqual(task.click.call_count, 1)
         self.assertEqual(task.click.call_args_list[-1], call(*task.picker.CONFIRM, after_sleep=0.5))
@@ -240,7 +253,7 @@ class MillScreenTests(unittest.TestCase):
         task.executor.exit_event.is_set.return_value = False
         task.executor.frame = frame
         task.next_frame = Mock(return_value=frame)
-        task.loop = Mock(side_effect=[[frame], [frame], [frame, closed]])
+        task.loop = Mock(side_effect=[[frame], [frame], cached_frames(task, frame, closed)])
         self.assertTrue(task._pick_material(FeatureList.home_mill_wheat_flour))
         self.assertEqual(task.click.call_count, 1)
 
@@ -251,7 +264,7 @@ class MillProductionTests(unittest.TestCase):
         self.frame = np.full((1080, 1920, 3), 230, np.uint8)
         self.task.next_frame = Mock(return_value=self.frame)
         self.task.loop = Mock(return_value=[self.frame])
-        self.task._in_mill = Mock(return_value=True)
+        self.task.is_building_open = Mock(return_value=True)
         self.task.picker.is_open = Mock(return_value=False)
         self.task.ocr = Mock(return_value=[])
         self.task._recipe_offset = 0
@@ -276,15 +289,16 @@ class MillProductionTests(unittest.TestCase):
     def test_counts_idle_templates_in_queue_column(self):
         task = self.task
         task.find_feature = Mock(return_value=[Box(230, 560, 54, 55), Box(234, 869, 54, 55)])
-        self.assertEqual(task.queue.get_available_num(self.frame), 2)
+        self.assertEqual(task.queue.get_available_num(), 2)
         task.find_feature.assert_called_once_with(
             FeatureList.home_production_idle,
             box=task.box_of_screen(*task.queue.IDLE_SLOT_BOX),
-            frame=self.frame,
             limit=4,
         )
         task.ocr.assert_not_called()
-        self.assertIsNone(task.queue.get_available_num(None))
+        task.is_building_open.return_value = False
+        self.assertIsNone(task.queue.get_available_num())
+        task.find_feature.assert_called_once()
 
     def test_claim_retries_only_while_queue_is_unchanged(self):
         task = self.task
@@ -304,6 +318,15 @@ class MillProductionTests(unittest.TestCase):
         self.assertEqual(mill._amounts("2/5", unit_cost=3), (2, 5))
         for invalid in ("", "23", "0/0", "1,2/3", "3/"):
             self.assertIsNone(mill._amounts(invalid))
+
+    def test_missing_building_does_not_confirm_last_slot_filled(self):
+        task = self.task
+        task.is_building_open.return_value = False
+        task.executor.exit_event.is_set.return_value = False
+        task.active_time = Mock(side_effect=[0, 11])
+        retry = Mock()
+        self.assertFalse(task.queue.wait_update(1, expected=0, post_action=retry))
+        retry.assert_not_called()
 
     def test_full_queue_is_valid(self):
         task = self.task
@@ -349,7 +372,7 @@ class MillProductionTests(unittest.TestCase):
                 task._pick_material.assert_called_once_with(FeatureList.home_mill_pie_flour)
                 self.assertEqual(task.queue.wait_update.called, expected)
                 task.queue.wait_update.reset_mock()
-                task._quantity.assert_called_once_with(self.frame)
+                task._quantity.assert_called_once_with()
 
     def test_missing_popup_retries_until_timeout_without_confirming(self):
         task = self.task
@@ -386,7 +409,7 @@ class MillProductionTests(unittest.TestCase):
         task = self.task
         task.config["先执行家园每日收菜"] = False
         task.loop.return_value = [self.frame] * 2
-        task._in_mill.return_value = False
+        task.is_building_open.return_value = False
         task.ui_ensure = Mock()
         task.wait_click_feature = Mock()
         task._find_row_buildings = Mock(return_value={})
@@ -398,7 +421,7 @@ class MillProductionTests(unittest.TestCase):
 
     def test_stop_propagates_without_cleanup_clicks(self):
         task = self.task
-        task._in_mill.return_value = False
+        task.is_building_open.return_value = False
         task.loop.return_value = [self.frame] * 2
         task.get_task_by_class = Mock(side_effect=TaskDisabledException())
         with self.assertRaises(TaskDisabledException):

@@ -1,7 +1,5 @@
 """家园磨坊生产。复用家园建筑扫描，按配置轮流排产并领取成品。"""
 
-from __future__ import annotations
-
 import re
 from typing import Final
 
@@ -95,30 +93,27 @@ class HomeMillTask(HomeBuildingTask):
             }
         )
 
-    def _in_mill(self, frame) -> bool:
-        """根据磨坊图标和页面状态判断是否已进入磨坊。
+    def _in_mill(self) -> bool:
+        """检查当前画面是否为磨坊详情页。
 
-        Args:
-            frame: 待检查的游戏画面。
 
         Returns:
             命中磨坊图标且已离开建筑管理页时返回 True。
         """
         # 网格滚动时同一图标也可能经过详情页左侧，需排除建筑管理页。
-        if frame is None:
+        if self.frame is None:
             return False
         icon = self.find_one(
             self.building_feature,
             box=self.box_of_screen(0.1224, 0.3454, 0.2010, 0.4389),
             threshold=0.6,
-            frame=frame,
         )
-        return icon is not None and not self._ui_page_appear_in_frame(page_home_building, frame)
+        return icon is not None and not self.ui_page_appear(page_home_building)
 
     def _leave_interrupted_mill(self):
         """关闭残留的选料弹窗，若仍在磨坊则退回建筑管理。"""
         self.picker.ensure_close(require_picker=True)
-        if self._in_mill(self.next_frame()):
+        if self.next_frame() is not None and self._in_mill():
             self.send_key("esc", after_sleep=1)
             self.ui_ensure(page_home_building)
 
@@ -182,10 +177,13 @@ class HomeMillTask(HomeBuildingTask):
             self.sleep(interval)
             return
         for frame in self.loop(6 * 3600, raise_if_time_out=False):
-            if not self._in_mill(frame):
+            if frame is None:
+                continue
+            available = self.queue.get_available_num()
+            if available is None:
                 return
-            if self.queue.get_available_num(frame) or self.find_one(
-                FeatureList.home_hatch_collect, box=self.box_of_screen(*self.queue.CLAIM_BOX), frame=frame
+            if available or self.find_one(
+                FeatureList.home_hatch_collect, box=self.box_of_screen(*self.queue.CLAIM_BOX)
             ):
                 return
             self.sleep(3)
@@ -247,8 +245,7 @@ class HomeMillTask(HomeBuildingTask):
 
         def start():
             # 仅在配方和生产数量仍与预览一致时重试。
-            frame = self.frame
-            if self._recipe_selected(frame, card) and self._quantity(frame) == quantity:
+            if self._recipe_selected(card) and self._quantity() == quantity:
                 self.click(*_START_BUTTON, after_sleep=1)
             else:
                 self.sleep(0.15)
@@ -271,12 +268,8 @@ class HomeMillTask(HomeBuildingTask):
         self.click(*_QUANTITY_MAX, after_sleep=0.3)
         quantity = None
         for frame in self.loop(_UI_TIMEOUT, raise_if_time_out=False):
-            if (
-                self._in_mill(frame)
-                and self._recipe_selected(frame, card)
-                and self.queue.get_available_num(frame) == idle_count
-            ):
-                quantity = self._quantity(frame)
+            if frame is not None and self._recipe_selected(card) and self.queue.get_available_num() == idle_count:
+                quantity = self._quantity()
                 if quantity is not None and quantity >= self.MIN_BATCH_SIZE:
                     return quantity
             self.sleep(0.15)
@@ -293,19 +286,16 @@ class HomeMillTask(HomeBuildingTask):
             图标匹配框，超时未找到时返回 None。
         """
         for frame in self.loop(_UI_TIMEOUT, raise_if_time_out=False):
-            if self._in_mill(frame) and (
-                card := self.find_one(recipe, frame=frame, horizontal_variance=0.01, vertical_variance=0.025)
-            ):
+            if frame is not None and (card := self.find_one(recipe, horizontal_variance=0.01, vertical_variance=0.025)):
                 return card
             self.sleep(0.15)
         self.logger.info(f"磨坊跳过 {recipe}，未找到配方图标")
         return None
 
-    def _recipe_selected(self, frame, card) -> bool:
+    def _recipe_selected(self, card) -> bool:
         """匹配目标卡片左上角的选中框。
 
         Args:
-            frame: 当前磨坊画面。
             card: 配方图标的匹配框。
 
         Returns:
@@ -314,7 +304,7 @@ class HomeMillTask(HomeBuildingTask):
         x, y = card.center()
         x, y = x / self.width, y / self.height
         area = self.box_of_screen(x - 0.14, y - 0.08, x - 0.10, y - 0.02)
-        return self.find_one(FeatureList.home_mill_recipe_selected, box=area, frame=frame) is not None
+        return self.find_one(FeatureList.home_mill_recipe_selected, box=area) is not None
 
     def _select_recipe(self, card) -> bool:
         """点击配方图标并等待选中框出现。
@@ -327,23 +317,20 @@ class HomeMillTask(HomeBuildingTask):
         """
         return bool(
             self.wait_until(
-                lambda: self._recipe_selected(self.frame, card),
+                lambda: self._recipe_selected(card),
                 pre_action=lambda: self.click_box(card, after_sleep=0.4),
                 time_out=_UI_TIMEOUT,
                 settle_time=0,
             )
         )
 
-    def _quantity(self, frame):
+    def _quantity(self):
         """读取生产数量框中的份数。
-
-        Args:
-            frame: 当前磨坊画面。
 
         Returns:
             识别到的整数份数，无法确定唯一数字时返回 None。
         """
-        words = self.ocr(*_QUANTITY, frame=frame)
+        words = self.ocr(*_QUANTITY)
         value = clean(words[0].name) if len(words) == 1 else ""
         return int(value) if value.isdecimal() else None
 
@@ -366,11 +353,11 @@ class HomeMillTask(HomeBuildingTask):
             return False
 
         for frame in self.loop(_UI_TIMEOUT, raise_if_time_out=False):
-            if not self.picker.is_open(frame):
+            if frame is None or not self.picker.is_open():
                 continue
             slots = [
                 (word, amounts)
-                for word in self.ocr(*_PICKER_COUNTS, frame=frame)
+                for word in self.ocr(*_PICKER_COUNTS)
                 if (amounts := _amounts(word.name, unit_cost=self.UNIT_COST))
             ]
             if slots:
