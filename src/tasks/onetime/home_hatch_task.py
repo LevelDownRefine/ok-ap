@@ -2,10 +2,10 @@
 
 from src.data.feature_list import FeatureList
 from src.icons import Icons
-from src.tasks.onetime.home_building_task import HomeBuildingTask
+from src.tasks.onetime.home_building_task import HomeBuildingTask, ProductionQueueMixin
 
 
-class HomeHatchTask(HomeBuildingTask):
+class HomeHatchTask(HomeBuildingTask, ProductionQueueMixin):
     """处理孵化柱中已完成的孵化。
 
     孵化柱处理流程：
@@ -29,8 +29,8 @@ class HomeHatchTask(HomeBuildingTask):
     def process_building(self) -> None:
         """领取当前孵化柱中已完成的奇波，最多领取四次。"""
         claimed = 0
-        for _ in range(self.queue.CAPACITY):
-            if not self.queue.wait_click_claim(time_out=2):
+        for _ in range(self.QUEUE_CAPACITY):
+            if not self.wait_click_claim(time_out=2):
                 break
             self.logger.info(f"孵化领取：已点击第 {claimed + 1} 次领取，等待结果")
             # 领取点击可能未生效；结果页未出现时重新识别并点击，保证流程稳定。
@@ -38,7 +38,7 @@ class HomeHatchTask(HomeBuildingTask):
                 FeatureList.home_hatch_result,
                 time_out=10,
                 raise_if_not_found=True,
-                post_action=lambda: self.queue.wait_click_claim(time_out=1, after_sleep=0),
+                post_action=lambda: self.wait_click_claim(time_out=1, after_sleep=0),
             )
             self.wait_feature(
                 FeatureList.tutorial_close,

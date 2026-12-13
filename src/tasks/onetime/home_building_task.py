@@ -1,10 +1,11 @@
 """家园建筑列表扫描与任务基类。"""
 
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from ok.feature.Box import Box
 
 from src.core.base_game_task import BaseGameTask
+from src.core.base_mixin._typing import TaskMixinBase
 from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_home_building, page_main
 from src.image.stability import hamming_distance, perceptual_hash
@@ -34,10 +35,6 @@ class HomeBuildingTask(BaseGameTask):
     MAX_BUILDINGS: int
     building_feature: FeatureList
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.queue = ProductionQueue(self)
-
     def is_building_open(self) -> bool:
         """判断生产队列是否可见。"""
         return self.find_one(FeatureList.home_production_queue, box=self.box_of_screen(0.175, 0.65, 0.26, 0.81), threshold=0.8) is not None
@@ -56,6 +53,10 @@ class HomeBuildingTask(BaseGameTask):
             pre_action=pre_action,
             raise_if_not_found=True,
         )
+
+    def wait_building_open(self) -> None:
+        """等待建筑详情页出现，超时后由框架抛出异常。"""
+        self.wait_until(self.is_building_open, time_out=10, settle_time=0, raise_if_not_found=True)
 
     def process_building(self) -> None:
         """处理已打开的建筑，由子类实现。"""
@@ -133,45 +134,36 @@ class HomeBuildingTask(BaseGameTask):
         self.ui_ensure(page_main)
 
 
-class ProductionQueue:
+class ProductionQueueMixin(TaskMixinBase):
     """操作建筑详情左侧的四个队列槽位。"""
 
-    CAPACITY: Final = 4
+    QUEUE_CAPACITY: Final = 4
     IDLE_SLOT_BOX: Final = (0.105, 0.510, 0.165, 0.866)
     CLAIM_BOX: Final = (0.18, 0.49, 0.25, 0.90)
 
-    def __init__(self, task: HomeBuildingTask):
-        self.task = task
+    if TYPE_CHECKING:
 
-    def get_available_num(self) -> int | None:
-        """统计单帧中的空位。
+        def is_building_open(self) -> bool: ...
+        def wait_building_open(self) -> None: ...
+
+    def get_available_num(self) -> int:
+        """等待建筑详情页可见后统计队列空位。
 
         Returns:
-            空位数，满队列返回 0，无法确认建筑页面时返回 None。
+            当前空位数，满队列时返回 0。
         """
-        if not self.task.is_building_open():
-            return None
+        self.wait_building_open()
+        return self._count_available()
+
+    def _count_available(self) -> int:
+        """统计当前画面的空位，供已确认建筑页面的轮询复用。"""
         return len(
-            self.task.find_feature(
+            self.find_feature(
                 FeatureList.home_production_idle,
-                box=self.task.box_of_screen(*self.IDLE_SLOT_BOX),
-                limit=self.CAPACITY,
+                box=self.box_of_screen(*self.IDLE_SLOT_BOX),
+                limit=self.QUEUE_CAPACITY,
             )
         )
-
-    def wait_available_num(self) -> int:
-        """等待建筑详情可见后读取空位数量。
-
-        Returns:
-            当前空位数，包括满队列时的 0。
-
-        Raises:
-            RuntimeError: 超时仍未取得有效画面。
-        """
-        for frame in self.task.loop(10, raise_if_time_out=False):
-            if frame is not None and (count := self.get_available_num()) is not None:
-                return count
-        raise RuntimeError(self.task.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
 
     def wait_update(
         self, previous: int, pre_action=None, post_action=None, time_out: float = 10, *, expected: int | None = None
@@ -192,7 +184,7 @@ class ProductionQueue:
 
         def updated():
             nonlocal current
-            current = self.get_available_num()
+            current = self._count_available() if self.is_building_open() else None
             if current is None:
                 return False
             return current > previous if expected is None else current == expected
@@ -202,7 +194,7 @@ class ProductionQueue:
                 post_action()
 
         return bool(
-            self.task.wait_until(
+            self.wait_until(
                 updated,
                 time_out=time_out,
                 pre_action=pre_action,
@@ -222,9 +214,9 @@ class ProductionQueue:
             找到领取按钮并点击时返回 True。
         """
         return bool(
-            self.task.wait_click_feature(
+            self.wait_click_feature(
                 FeatureList.home_hatch_collect,
-                box=self.task.box_of_screen(*self.CLAIM_BOX),
+                box=self.box_of_screen(*self.CLAIM_BOX),
                 time_out=time_out,
                 raise_if_not_found=False,
                 after_sleep=after_sleep,

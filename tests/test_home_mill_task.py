@@ -209,7 +209,9 @@ class MillScreenTests(unittest.TestCase):
                 card = task._find_recipe(recipe)
                 self.assertIsNotNone(card)
                 self.assertEqual(task._recipe_selected(card), recipe == FeatureList.home_mill_tomato_sauce)
-        self.assertEqual(task.queue.get_available_num(), 1)
+        task.executor.exit_event.is_set.return_value = False
+        task.next_frame = Mock(return_value=frame)
+        self.assertEqual(task.get_available_num(), 1)
         self.assertEqual(task._quantity(), 1)
 
     def test_mill_picker_reads_plain_stock_and_requires_highlight(self):
@@ -289,27 +291,27 @@ class MillProductionTests(unittest.TestCase):
     def test_counts_idle_templates_in_queue_column(self):
         task = self.task
         task.find_feature = Mock(return_value=[Box(230, 560, 54, 55), Box(234, 869, 54, 55)])
-        self.assertEqual(task.queue.get_available_num(), 2)
+        task.wait_building_open = Mock()
+        self.assertEqual(task.get_available_num(), 2)
+        task.wait_building_open.assert_called_once_with()
         task.find_feature.assert_called_once_with(
             FeatureList.home_production_idle,
-            box=task.box_of_screen(*task.queue.IDLE_SLOT_BOX),
+            box=task.box_of_screen(*task.IDLE_SLOT_BOX),
             limit=4,
         )
         task.ocr.assert_not_called()
-        task.is_building_open.return_value = False
-        self.assertIsNone(task.queue.get_available_num())
-        task.find_feature.assert_called_once()
 
     def test_claim_retries_only_while_queue_is_unchanged(self):
         task = self.task
-        task.queue.wait_available_num = Mock(side_effect=[1, 3])
-        task.queue.wait_click_claim = Mock(return_value=True)
-        task.queue.get_available_num = Mock(side_effect=[1, None, 3, 3])
+        task.get_available_num = Mock(side_effect=[1, 3])
+        task.wait_click_claim = Mock(return_value=True)
+        task.is_building_open.side_effect = [True, False, True, True]
+        task._count_available = Mock(side_effect=[1, 3, 3])
         task.executor.frame = self.frame
         task.executor.exit_event.is_set.return_value = False
         task.active_time = Mock(side_effect=[0, 0.1, 0.2, 0.3, 1.5])
         self.assertFalse(task._process_round([]))
-        self.assertEqual(task.queue.wait_click_claim.call_args_list, [call(), call(time_out=1, after_sleep=0)])
+        self.assertEqual(task.wait_click_claim.call_args_list, [call(), call(time_out=1, after_sleep=0)])
 
     def test_material_counts_and_unreadable_stock(self):
         self.assertEqual(mill._amounts("１２，３４５ ／ １，０００"), (12345, 1000))
@@ -325,13 +327,17 @@ class MillProductionTests(unittest.TestCase):
         task.executor.exit_event.is_set.return_value = False
         task.active_time = Mock(side_effect=[0, 11])
         retry = Mock()
-        self.assertFalse(task.queue.wait_update(1, expected=0, post_action=retry))
+        self.assertFalse(task.wait_update(1, expected=0, post_action=retry))
         retry.assert_not_called()
 
     def test_full_queue_is_valid(self):
         task = self.task
-        task.queue.get_available_num = Mock(return_value=0)
-        self.assertEqual(task.queue.wait_available_num(), 0)
+        task.executor.exit_event.is_set.return_value = False
+        task.is_building_open.side_effect = [False, True]
+        task.find_feature = Mock(return_value=[])
+        self.assertEqual(task.get_available_num(), 0)
+        self.assertEqual(task.is_building_open.call_count, 2)
+        task.find_feature.assert_called_once()
 
     def test_salt_retries_start_until_one_slot_stays_occupied(self):
         task = self.task
@@ -340,7 +346,7 @@ class MillProductionTests(unittest.TestCase):
         task._pick_material = Mock()
         task._recipe_selected = Mock(return_value=True)
         task._quantity = Mock(return_value=20)
-        task.queue.get_available_num = Mock(side_effect=[4, 4, 4, 3, 3])
+        task._count_available = Mock(side_effect=[4, 4, 4, 3, 3])
         task.executor.frame = self.frame
         task.executor.exit_event.is_set.return_value = False
         task.active_time = Mock(side_effect=[0, 1, 2, 2.1, 3.2])
@@ -361,8 +367,8 @@ class MillProductionTests(unittest.TestCase):
         task._select_recipe = Mock(return_value=True)
         task._pick_material = Mock(return_value=True)
         task._recipe_selected = Mock(return_value=True)
-        task.queue.get_available_num = Mock(return_value=4)
-        task.queue.wait_update = Mock(return_value=True)
+        task._count_available = Mock(return_value=4)
+        task.wait_update = Mock(return_value=True)
         for quantity, expected in ((100, True), (5, True), (2, True), (1, False), (0, False), (None, False)):
             with self.subTest(quantity=quantity):
                 task._quantity = Mock(return_value=quantity)
@@ -370,8 +376,8 @@ class MillProductionTests(unittest.TestCase):
                 task._pick_material.reset_mock()
                 self.assertEqual(task._produce_one(FeatureList.home_mill_pie_flour, 4), expected)
                 task._pick_material.assert_called_once_with(FeatureList.home_mill_pie_flour)
-                self.assertEqual(task.queue.wait_update.called, expected)
-                task.queue.wait_update.reset_mock()
+                self.assertEqual(task.wait_update.called, expected)
+                task.wait_update.reset_mock()
                 task._quantity.assert_called_once_with()
 
     def test_missing_popup_retries_until_timeout_without_confirming(self):
@@ -386,15 +392,15 @@ class MillProductionTests(unittest.TestCase):
 
     def test_round_rotates_across_refills_and_stops_after_all_recipes_fail(self):
         task = self.task
-        task.queue.wait_click_claim = Mock(return_value=False)
-        task.queue.wait_available_num = Mock(side_effect=[2, 2, 1, 0, 1, 1])
+        task.wait_click_claim = Mock(return_value=False)
+        task.get_available_num = Mock(side_effect=[2, 2, 1, 0, 1, 1])
         task._produce_one = Mock(side_effect=[False, True, True, False, False, False])
         recipes = ["a", "b", "c"]
         self.assertTrue(task._process_round(recipes))
         self.assertFalse(task._process_round(recipes))
         self.assertEqual([c.args[0] for c in task._produce_one.call_args_list], list("abcabc"))
         self.assertEqual(task.total_started, 2)
-        self.assertEqual(task.queue.wait_click_claim.call_count, 2)
+        self.assertEqual(task.wait_click_claim.call_count, 2)
 
     def test_loop_waits_only_after_filling_queue(self):
         task = self.task

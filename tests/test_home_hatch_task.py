@@ -1,16 +1,24 @@
 import unittest
 from unittest.mock import MagicMock, call
 
-from src.tasks.onetime.home_building_task import HomeBuildingTask, ProductionQueue
+from src.tasks.onetime.home_building_task import HomeBuildingTask
 from src.tasks.onetime.home_hatch_task import HomeHatchTask
 
 
 class HomeHatchTaskTest(unittest.TestCase):
+    def _claim_task(self):
+        task = HomeHatchTask.__new__(HomeHatchTask)
+        task.wait_click_feature = MagicMock()
+        task.wait_feature = MagicMock()
+        task.box_of_screen = MagicMock()
+        task.click = MagicMock()
+        task.logger = MagicMock()
+        return task
+
     def test_claim_is_bounded_and_closes_result_before_next_claim(self):
-        task = MagicMock()
-        task.queue = ProductionQueue(task)
+        task = self._claim_task()
         task.wait_click_feature.side_effect = [True, True, False]
-        HomeHatchTask.process_building(task)
+        task.process_building()
         self.assertEqual(task.wait_click_feature.call_count, 3)
         self.assertEqual(task.wait_feature.call_count, 4)
         result_waits = task.wait_feature.call_args_list[::2]
@@ -108,10 +116,9 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._visit_building.assert_not_called()
 
     def test_claim_stops_after_four(self):
-        task = MagicMock()
-        task.queue = ProductionQueue(task)
+        task = self._claim_task()
         task.wait_click_feature.return_value = True
-        HomeHatchTask.process_building(task)
+        task.process_building()
         self.assertEqual(task.wait_click_feature.call_count, 4)
         self.assertEqual(task.wait_feature.call_count, 8)
 

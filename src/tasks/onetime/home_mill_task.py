@@ -9,7 +9,12 @@ from src.data.feature_list import FeatureList
 from src.data.page import page_home_building
 from src.icons import Icons
 from src.tasks.home_orders.interface import clean
-from src.tasks.onetime.home_building_task import HomeBuildingTask, MaterialPicker, PickerCloseTimeout
+from src.tasks.onetime.home_building_task import (
+    HomeBuildingTask,
+    MaterialPicker,
+    PickerCloseTimeout,
+    ProductionQueueMixin,
+)
 from src.tasks.onetime.home_daily_task import HomeDailyTask
 
 _QUANTITY_MAX = (0.866, 0.770)
@@ -53,7 +58,7 @@ def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | 
     return float(whole.replace(",", "") + (decimal or "")) * scale, total
 
 
-class HomeMillTask(HomeBuildingTask):
+class HomeMillTask(HomeBuildingTask, ProductionQueueMixin):
     """磨坊生产：先收菜，再按配置的优先级把配方排进磨坊队列。"""
 
     MAX_BUILDINGS = 1
@@ -179,11 +184,10 @@ class HomeMillTask(HomeBuildingTask):
         for frame in self.loop(6 * 3600, raise_if_time_out=False):
             if frame is None:
                 continue
-            available = self.queue.get_available_num()
-            if available is None:
+            if not self.is_building_open():
                 return
-            if available or self.find_one(
-                FeatureList.home_hatch_collect, box=self.box_of_screen(*self.queue.CLAIM_BOX)
+            if self._count_available() or self.find_one(
+                FeatureList.home_hatch_collect, box=self.box_of_screen(*self.CLAIM_BOX)
             ):
                 return
             self.sleep(3)
@@ -197,16 +201,14 @@ class HomeMillTask(HomeBuildingTask):
         Returns:
             队列已满时返回 True，所有配方均未成功时返回 False。
         """
-        available = self.queue.wait_available_num()
+        available = self.get_available_num()
         if (
-            available < self.queue.CAPACITY
-            and self.queue.wait_click_claim()
-            and not self.queue.wait_update(
-                available, post_action=lambda: self.queue.wait_click_claim(time_out=1, after_sleep=0)
-            )
+            available < self.QUEUE_CAPACITY
+            and self.wait_click_claim()
+            and not self.wait_update(available, post_action=lambda: self.wait_click_claim(time_out=1, after_sleep=0))
         ):
             self.log_warning("磨坊领取未确认，重新检查队列")
-        while idle_count := self.queue.wait_available_num():
+        while idle_count := self.get_available_num():
             for step in range(len(enabled_recipes)):
                 index = (self._recipe_offset + step) % len(enabled_recipes)
                 if self._produce_one(enabled_recipes[index], idle_count):
@@ -250,7 +252,7 @@ class HomeMillTask(HomeBuildingTask):
             else:
                 self.sleep(0.15)
 
-        if not self.queue.wait_update(idle_count, post_action=start, expected=idle_count - 1):
+        if not self.wait_update(idle_count, post_action=start, expected=idle_count - 1):
             self.logger.info(f"磨坊跳过 {recipe}，未确认排产后空位减少")
             return False
         return True
@@ -268,7 +270,12 @@ class HomeMillTask(HomeBuildingTask):
         self.click(*_QUANTITY_MAX, after_sleep=0.3)
         quantity = None
         for frame in self.loop(_UI_TIMEOUT, raise_if_time_out=False):
-            if frame is not None and self._recipe_selected(card) and self.queue.get_available_num() == idle_count:
+            if (
+                frame is not None
+                and self._recipe_selected(card)
+                and self.is_building_open()
+                and self._count_available() == idle_count
+            ):
                 quantity = self._quantity()
                 if quantity is not None and quantity >= self.MIN_BATCH_SIZE:
                     return quantity
