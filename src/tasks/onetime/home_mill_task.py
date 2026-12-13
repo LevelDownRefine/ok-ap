@@ -181,12 +181,8 @@ class HomeMillTask(HomeBuildingTask, ProductionQueueMixin):
         if interval > 0:
             self.sleep(interval)
             return
-        for frame in self.loop(6 * 3600, raise_if_time_out=False):
-            if frame is None:
-                continue
-            if not self.is_building_open():
-                return
-            if self._count_available() or self.find_one(
+        for _ in self.loop(6 * 3600, yield_frame=False, raise_if_time_out=False):
+            if self.get_available_num() or self.find_one(
                 FeatureList.home_hatch_collect, box=self.box_of_screen(*self.CLAIM_BOX)
             ):
                 return
@@ -269,13 +265,8 @@ class HomeMillTask(HomeBuildingTask, ProductionQueueMixin):
         """
         self.click(*_QUANTITY_MAX, after_sleep=0.3)
         quantity = None
-        for frame in self.loop(_UI_TIMEOUT, raise_if_time_out=False):
-            if (
-                frame is not None
-                and self._recipe_selected(card)
-                and self.is_building_open()
-                and self._count_available() == idle_count
-            ):
+        for _ in self.loop(_UI_TIMEOUT, yield_frame=False, raise_if_time_out=False):
+            if self.get_available_num() == idle_count and self._recipe_selected(card):
                 quantity = self._quantity()
                 if quantity is not None and quantity >= self.MIN_BATCH_SIZE:
                     return quantity

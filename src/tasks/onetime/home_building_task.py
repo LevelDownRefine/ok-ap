@@ -31,13 +31,17 @@ class HomeBuildingTask(BaseGameTask):
     COLUMN_COUNT: Final = 4
     ROW_BOUNDARIES: Final = (0.20, 0.78)
     COLUMN_BOUNDARIES: Final = (0.08, 0.80)
+    QUEUE_BOX: Final = (0.175, 0.65, 0.26, 0.81)
     MAX_SCROLLS: Final = 5
     MAX_BUILDINGS: int
     building_feature: FeatureList
 
     def is_building_open(self) -> bool:
         """判断生产队列是否可见。"""
-        return self.find_one(FeatureList.home_production_queue, box=self.box_of_screen(0.175, 0.65, 0.26, 0.81), threshold=0.8) is not None
+        return (
+            self.find_one(FeatureList.home_production_queue, box=self.box_of_screen(*self.QUEUE_BOX), threshold=0.8)
+            is not None
+        )
 
     def wait_building_open(self, pre_action=None) -> None:
         """等待普通布局或锻造铺的生产队列出现。
@@ -47,7 +51,7 @@ class HomeBuildingTask(BaseGameTask):
         """
         self.wait_feature(
             FeatureList.home_production_queue,
-            box=self.box_of_screen(0.175, 0.65, 0.26, 0.81),
+            box=self.box_of_screen(*self.QUEUE_BOX),
             threshold=0.8,
             time_out=10,
             pre_action=pre_action,
@@ -139,7 +143,6 @@ class ProductionQueueMixin(TaskMixinBase):
 
     if TYPE_CHECKING:
 
-        def is_building_open(self) -> bool: ...
         def wait_building_open(self, pre_action=None) -> None: ...
 
     def get_available_num(self) -> int:
@@ -149,10 +152,6 @@ class ProductionQueueMixin(TaskMixinBase):
             当前空位数，满队列时返回 0。
         """
         self.wait_building_open()
-        return self._count_available()
-
-    def _count_available(self) -> int:
-        """统计当前画面的空位，供已确认建筑页面的轮询复用。"""
         return len(
             self.find_feature(
                 FeatureList.home_production_idle,
@@ -174,30 +173,19 @@ class ProductionQueueMixin(TaskMixinBase):
             expected: 排产后的目标空位数。省略时等待领取使空位增加。
 
         Returns:
-            确认队列变化时返回 True，超时返回 False。
+            确认队列变化时返回 True，队列未按预期变化时返回 False。
+
+        Raises:
+            WaitFailedException: 等待建筑详情页超时。
         """
-        current = None
 
         def updated():
-            nonlocal current
-            current = self._count_available() if self.is_building_open() else None
-            if current is None:
-                return False
-            return current > previous if expected is None else current == expected
-
-        def retry():
+            current = self.get_available_num()
             if current == previous and post_action is not None:
                 post_action()
+            return current > previous if expected is None else current == expected
 
-        return bool(
-            self.wait_until(
-                updated,
-                time_out=time_out,
-                pre_action=pre_action,
-                post_action=retry,
-                settle_time=1,
-            )
-        )
+        return bool(self.wait_until(updated, time_out=time_out, pre_action=pre_action, settle_time=1))
 
     def wait_click_claim(self, time_out: float = 10, after_sleep: float = 1) -> bool:
         """在四个槽位中等待并点击领取篮子。

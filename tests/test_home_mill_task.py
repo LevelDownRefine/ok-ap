@@ -5,7 +5,7 @@ from unittest.mock import Mock, call
 
 import cv2
 import numpy as np
-from ok import Box, TaskDisabledException
+from ok import Box, TaskDisabledException, WaitFailedException
 from ok.feature.FeatureSet import FeatureSet
 from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 
@@ -45,6 +45,7 @@ def cached_frames(task, *frames):
 
 def task_for_test():
     executor = Mock(config=config, locale="en_US", pause_start=None, text_fix={}, ocr_po_translation=None)
+    executor.wait_until_settle_time = 0
     executor.method.width, executor.method.height = 1920, 1080
     executor.device_manager.supported_ratio = 16 / 9
     executor.blocked_by_pause.return_value = False
@@ -268,7 +269,7 @@ class MillProductionTests(unittest.TestCase):
         self.frame = np.full((1080, 1920, 3), 230, np.uint8)
         self.task.next_frame = Mock(return_value=self.frame)
         self.task.loop = Mock(return_value=[self.frame])
-        self.task.is_building_open = Mock(return_value=True)
+        self.task._in_mill = Mock(return_value=True)
         self.task.picker.is_open = Mock(return_value=False)
         self.task.ocr = Mock(return_value=[])
         self.task._recipe_offset = 0
@@ -305,13 +306,11 @@ class MillProductionTests(unittest.TestCase):
 
     def test_claim_retries_only_while_queue_is_unchanged(self):
         task = self.task
-        task.get_available_num = Mock(side_effect=[1, 3])
+        task.get_available_num = Mock(side_effect=[1, 1, 3, 3, 3])
         task.wait_click_claim = Mock(return_value=True)
-        task.is_building_open.side_effect = [True, False, True, True]
-        task._count_available = Mock(side_effect=[1, 3, 3])
         task.executor.frame = self.frame
         task.executor.exit_event.is_set.return_value = False
-        task.active_time = Mock(side_effect=[0, 0.1, 0.2, 0.3, 1.5])
+        task.active_time = Mock(side_effect=[0, 0.1, 0.3, 1.5])
         self.assertFalse(task._process_round([]))
         self.assertEqual(task.wait_click_claim.call_args_list, [call(), call(time_out=1, after_sleep=0)])
 
@@ -325,20 +324,30 @@ class MillProductionTests(unittest.TestCase):
 
     def test_missing_building_does_not_confirm_last_slot_filled(self):
         task = self.task
-        task.is_building_open.return_value = False
+        task.find_one = Mock(return_value=None)
+        task.executor.exit_event.is_set.return_value = False
+        task.active_time = Mock(side_effect=[0, 0, 11])
+        retry = Mock()
+        with self.assertRaises(WaitFailedException):
+            task.wait_update(1, expected=0, post_action=retry)
+        retry.assert_not_called()
+
+    def test_unexpected_queue_change_does_not_repeat_production(self):
+        task = self.task
+        task.get_available_num = Mock(return_value=1)
         task.executor.exit_event.is_set.return_value = False
         task.active_time = Mock(side_effect=[0, 11])
         retry = Mock()
-        self.assertFalse(task.wait_update(1, expected=0, post_action=retry))
+        self.assertFalse(task.wait_update(3, expected=2, post_action=retry))
         retry.assert_not_called()
 
     def test_full_queue_is_valid(self):
         task = self.task
         task.executor.exit_event.is_set.return_value = False
-        task.is_building_open.side_effect = [False, True]
+        task.find_one = Mock(side_effect=[None, Box(340, 710, 40, 50)])
         task.find_feature = Mock(return_value=[])
         self.assertEqual(task.get_available_num(), 0)
-        self.assertEqual(task.is_building_open.call_count, 2)
+        self.assertEqual(task.find_one.call_count, 2)
         task.find_feature.assert_called_once()
 
     def test_salt_retries_start_until_one_slot_stays_occupied(self):
@@ -348,7 +357,7 @@ class MillProductionTests(unittest.TestCase):
         task._pick_material = Mock()
         task._recipe_selected = Mock(return_value=True)
         task._quantity = Mock(return_value=20)
-        task._count_available = Mock(side_effect=[4, 4, 4, 3, 3])
+        task.get_available_num = Mock(side_effect=[4, 4, 4, 3, 3])
         task.executor.frame = self.frame
         task.executor.exit_event.is_set.return_value = False
         task.active_time = Mock(side_effect=[0, 1, 2, 2.1, 3.2])
@@ -369,7 +378,7 @@ class MillProductionTests(unittest.TestCase):
         task._select_recipe = Mock(return_value=True)
         task._pick_material = Mock(return_value=True)
         task._recipe_selected = Mock(return_value=True)
-        task._count_available = Mock(return_value=4)
+        task.get_available_num = Mock(return_value=4)
         task.wait_update = Mock(return_value=True)
         for quantity, expected in ((100, True), (5, True), (2, True), (1, False), (0, False), (None, False)):
             with self.subTest(quantity=quantity):
@@ -417,7 +426,7 @@ class MillProductionTests(unittest.TestCase):
         task = self.task
         task.config["先执行家园每日收菜"] = False
         task.loop.return_value = [self.frame] * 2
-        task.is_building_open.return_value = False
+        task._in_mill.return_value = False
         task.ui_ensure = Mock()
         task.wait_click_feature = Mock()
         task._find_row_buildings = Mock(return_value={})
@@ -429,7 +438,7 @@ class MillProductionTests(unittest.TestCase):
 
     def test_stop_propagates_without_cleanup_clicks(self):
         task = self.task
-        task.is_building_open.return_value = False
+        task._in_mill.return_value = False
         task.loop.return_value = [self.frame] * 2
         task.get_task_by_class = Mock(side_effect=TaskDisabledException())
         with self.assertRaises(TaskDisabledException):
