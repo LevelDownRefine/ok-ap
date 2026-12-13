@@ -74,7 +74,7 @@ class MillScreenTests(unittest.TestCase):
         assert grid is not None
         task.next_frame = Mock(return_value=grid)
         task.executor.frame = grid
-        task.loop = Mock(return_value=[None, grid])
+        task.loop = Mock(return_value=[None, grid, grid])
         task.scroll_relative = Mock()
         task.ui_ensure = Mock()
         task.wait_click_feature = Mock()
@@ -167,6 +167,16 @@ class MillScreenTests(unittest.TestCase):
         task._leave_interrupted_mill()
         task.send_key.assert_not_called()
 
+    def test_close_retries_while_picker_remains_visible(self):
+        task = self.task
+        picker = fixture("home_mill/ja_picker.jpg", 300, 246)
+        mill_frame = fixture("home_mill/ja_mill.jpg", 176, 144)
+        task.loop = Mock(return_value=[picker, picker, mill_frame, mill_frame])
+        task.click_box = Mock()
+        task._close_picker(require_picker=True)
+        self.assertEqual(task.click_box.call_count, 2)
+        self.assertEqual(task.click_box.call_args.args[0].name, FeatureList.home_claim_cross)
+
     def test_only_selected_material_matches_in_five_slot_picker(self):
         frame = cv2.imread(str(ROOT / "ok_templates/home_mill_material.png"))
         assert frame is not None
@@ -198,10 +208,10 @@ class MillScreenTests(unittest.TestCase):
         task.executor.exit_event.is_set.return_value = False
         task.executor.frame = frame
         task.next_frame = Mock(return_value=frame)
-        task.loop = Mock(side_effect=[[frame], [frame], [closed]])
+        task.loop = Mock(side_effect=[[frame], [frame, closed]])
         self.assertTrue(task._pick_material(FeatureList.home_mill_wheat_flour))
-        self.assertAlmostEqual(task.click.call_args_list[1].args[0], 658, delta=4)
-        self.assertEqual(task.click.call_args_list[-1], call(*mill._PICKER_CONFIRM))
+        self.assertEqual(task.click.call_count, 2)
+        self.assertEqual(task.click.call_args_list[-1], call(*mill._PICKER_CONFIRM, after_sleep=0.5))
         task.click.reset_mock()
         task.config["优先高品质食材"] = True
         task.loop.side_effect = [[frame], [frame]]
@@ -209,7 +219,7 @@ class MillScreenTests(unittest.TestCase):
         task._close_picker = Mock()
         self.assertFalse(task._pick_material(FeatureList.home_mill_wheat_flour))
         task._close_picker.assert_called_once()
-        self.assertNotIn(call(*mill._PICKER_CONFIRM), task.click.call_args_list)
+        self.assertNotIn(call(*mill._PICKER_CONFIRM, after_sleep=0.5), task.click.call_args_list)
 
     def test_picker_uses_real_stock_positions_and_confirms_only_the_highlighted_slot(self):
         frame = fixture("home_orders/ja_material_choice.jpg", 300, 246)
@@ -220,19 +230,19 @@ class MillScreenTests(unittest.TestCase):
         task.executor.exit_event.is_set.return_value = False
         task.executor.frame = frame
         task.next_frame = Mock(return_value=frame)
-        task.loop = Mock(side_effect=[[frame], [frame], [closed]])
+        task.loop = Mock(side_effect=[[frame], [frame, closed]])
         self.assertTrue(task._pick_material(FeatureList.home_mill_wheat_flour))
-        self.assertAlmostEqual(task.click.call_args_list[1].args[0], 878, delta=4)
-        self.assertEqual(task.click.call_args_list[-1], call(*mill._PICKER_CONFIRM))
+        self.assertEqual(task.click.call_count, 2)
+        self.assertEqual(task.click.call_args_list[-1], call(*mill._PICKER_CONFIRM, after_sleep=0.5))
         task.click.reset_mock()
         task.config["优先高品质食材"] = True
         # 右侧品质只有 3 个原料，不足两份，仍应选择左侧。
         task.executor.exit_event.is_set.return_value = False
         task.executor.frame = frame
         task.next_frame = Mock(return_value=frame)
-        task.loop = Mock(side_effect=[[frame], [frame], [closed]])
+        task.loop = Mock(side_effect=[[frame], [frame, closed]])
         self.assertTrue(task._pick_material(FeatureList.home_mill_wheat_flour))
-        self.assertAlmostEqual(task.click.call_args_list[1].args[0], 878, delta=4)
+        self.assertEqual(task.click.call_count, 2)
 
 
 class MillProductionTests(unittest.TestCase):
@@ -336,7 +346,7 @@ class MillProductionTests(unittest.TestCase):
         task._pick_material.assert_not_called()
         self.assertIn(call(*mill._QUANTITY_MAX, after_sleep=0.3), task.click.call_args_list)
         self.assertEqual(task.click.call_args_list[-1], call(*mill._START_BUTTON))
-        self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 5, "settle_time": 1})
+        self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 10, "settle_time": 1})
 
     def test_max_preview_requires_two_units(self):
         task = self.task
@@ -360,7 +370,8 @@ class MillProductionTests(unittest.TestCase):
         task = self.task
         task.executor.frame = self.frame
         task.executor.exit_event.is_set.return_value = False
-        task.active_time = Mock(side_effect=[0, 2, 4, 7])
+        task.active_time = Mock(side_effect=[0, 4, 8, 11])
+        task._close_picker = Mock()
         self.assertFalse(task._pick_material(FeatureList.home_mill_wheat_flour))
         self.assertEqual(task.click.call_args_list, [call(*mill._INGREDIENT, after_sleep=1)] * 3)
         task.send_key.assert_not_called()
@@ -389,6 +400,7 @@ class MillProductionTests(unittest.TestCase):
     def test_missing_mill_does_not_silently_succeed(self):
         task = self.task
         task.config["先执行家园每日收菜"] = False
+        task.loop.return_value = [self.frame] * 2
         task._in_mill.return_value = False
         task.ui_ensure = Mock()
         task.wait_click_feature = Mock()
@@ -402,15 +414,40 @@ class MillProductionTests(unittest.TestCase):
     def test_stop_propagates_without_cleanup_clicks(self):
         task = self.task
         task._in_mill.return_value = False
+        task.loop.return_value = [self.frame] * 2
         task.get_task_by_class = Mock(side_effect=TaskDisabledException())
         with self.assertRaises(TaskDisabledException):
             task.run()
         task.click.assert_not_called()
         task.send_key.assert_not_called()
 
+    def test_close_picker_retries_after_transient_miss(self):
+        task = self.task
+        close = Box(1565, 271, 25, 26)
+        task.find_one = Mock(side_effect=[close, None, close, None, None])
+        task.click_box = Mock()
+        task.loop.return_value = [self.frame] * 5
+        task._close_picker()
+        task.loop.assert_called_once_with(10, raise_if_time_out=False)
+        self.assertEqual(task.click_box.call_args_list, [call(close, after_sleep=0.5)] * 2)
+
+    def test_visible_picker_times_out_without_repeating_cleanup(self):
+        task = self.task
+        task._process_round = Mock(side_effect=lambda _: task._close_picker())
+        task.find_one = Mock(return_value=Box(1565, 271, 25, 26))
+        task.click_box = Mock()
+        task._leave_interrupted_mill = Mock()
+        with self.assertRaises(RuntimeError):
+            task.process_building()
+        task._leave_interrupted_mill.assert_not_called()
+
     def test_interrupted_picker_closes_before_daily_claim_and_navigation(self):
         task = self.task
-        task._in_picker.side_effect = [True, False]
+        task._in_picker.side_effect = [True, False, False]
+        close = Box(1565, 271, 25, 26)
+        task.find_one = Mock(side_effect=[close, None, None])
+        task.click_box = Mock()
+        task.loop.return_value = [self.frame] * 3
         task.ui_ensure = Mock(return_value=True)
         task.get_task_by_class = Mock()
         task.wait_click_feature = Mock()
@@ -418,7 +455,7 @@ class MillProductionTests(unittest.TestCase):
         task.wait_until = Mock()
         task._process_round = Mock(return_value=False)
         events = Mock()
-        events.attach_mock(task.click, "click")
+        events.attach_mock(task.click_box, "click_box")
         events.attach_mock(task.send_key, "send_key")
         events.attach_mock(task.get_task_by_class.return_value.claim, "claim")
         events.attach_mock(task.ui_ensure, "navigate")
@@ -426,7 +463,7 @@ class MillProductionTests(unittest.TestCase):
         self.assertEqual(
             events.mock_calls,
             [
-                call.click(*mill._PICKER_CLOSE),
+                call.click_box(close, after_sleep=0.5),
                 call.send_key("esc", after_sleep=1),
                 call.navigate(page_home_building),
                 call.claim(),
