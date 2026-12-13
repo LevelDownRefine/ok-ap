@@ -9,7 +9,6 @@ import cv2
 import numpy as np
 from ok import Box, TaskDisabledException
 
-from src.core.detector.ocr_detector import restore_ocr_slash
 from src.data.feature_list import FeatureList
 from src.data.page import page_home_building
 from src.icons import Icons
@@ -21,10 +20,8 @@ _RECIPE_GRID = (0.24, 0.14, 0.63, 0.82)
 # 与家园订单共用的生产界面。只读标题行，排除上方类别和下方库存。
 _DETAIL_TITLE = (0.655, 0.186, 0.765, 0.225)
 _INGREDIENT = (0.676, 0.334)
-_INGREDIENT_COUNT = (0.633, 0.342, 0.716, 0.432)
 _MIN_BATCH_SIZE = 2
 _QUANTITY_MAX = (0.866, 0.770)
-_QUANTITY_MIN = (0.665, 0.770)
 _QUANTITY = (0.730, 0.747, 0.797, 0.789)
 _START_BUTTON = (0.766, 0.839)
 _PICKER_COUNTS = (0.28, 0.422, 0.72, 0.485)
@@ -101,6 +98,7 @@ class HomeMillTask(HomeBuildingTask):
 
     IDLE_SLOT_BOX = (0.105, 0.510, 0.165, 0.866)
     QUEUE_CAPACITY = 4
+    UNIT_COST = 3  # 当前磨坊配方每份消耗 3 个原料。
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -354,10 +352,7 @@ class HomeMillTask(HomeBuildingTask):
             return False
         if not self._select_recipe(card, key):
             raise self._recipe_error(key)
-        self._tap(*_QUANTITY_MIN)
-        self.sleep(0.25)
-        _, unit_cost = self._unit_ingredient(key)
-        if not self._pick_material(key, unit_cost):
+        if not self._pick_material(key, self.UNIT_COST):
             return False
         self._tap(*_QUANTITY_MAX)
         self.sleep(0.3)
@@ -396,30 +391,10 @@ class HomeMillTask(HomeBuildingTask):
         # 详情可能带品质前缀。只匹配标题末尾，防止西语 sal 命中 salsa de tomate。
         return any(self._matches(key, word.name, suffix=True) for word in self._words(frame, _DETAIL_TITLE))
 
-    def _quantity(self, frame, *, enlarge=False):
-        words = self._words(frame, _QUANTITY, enlarge=enlarge)
+    def _quantity(self, frame):
+        words = self._words(frame, _QUANTITY)
         value = normalize(words[0].name) if len(words) == 1 else ""
         return int(value) if value.isdecimal() else None
-
-    def _unit_ingredient(self, key):
-        # 点击 MIN 或切换品质后，等数量和原料栏都可读再计算可用库存。
-        enlarge = False
-        for frame in self.loop(3, raise_if_time_out=False):
-            if self._in_mill(frame) and self._detail_matches(frame, key):
-                if self._quantity(frame, enlarge=enlarge) == 1 and (
-                    amounts := self._ingredient_amounts(frame, enlarge=enlarge)
-                ):
-                    return amounts
-                enlarge = not enlarge
-            self.sleep(0.15)
-        raise self._recipe_error(key)
-
-    def _ingredient_amounts(self, frame, *, enlarge=False):
-        for word in self._words(frame, _INGREDIENT_COUNT, enlarge=enlarge):
-            # 点 MAX 前数量已确认为 1，可以按已知的 /3 修正 OCR。
-            if amounts := _amounts(restore_ocr_slash(normalize(word.name), 3)):
-                return amounts
-        return None
 
     def _card_level(self, frame, word):
         """卡片标题上方那块底色的平均亮度；取不到返回 None。"""
