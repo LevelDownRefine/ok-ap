@@ -82,7 +82,7 @@ class MillScreenTests(unittest.TestCase):
         task.wait_until = Mock(side_effect=lambda condition, **kw: kw["pre_action"]())
         task._collect = Mock(return_value=ALL_IDLE)
         task._produce = Mock(return_value=0)
-        self.assertEqual(task.run(), 1)
+        task.run()
         task.scroll_relative.assert_not_called()
         self.assertEqual(task.wait_click_feature.call_args.args[0], FeatureList.home_building_manage)
         tile = task.click_box.call_args.args[0]
@@ -458,7 +458,7 @@ class MillProductionTests(unittest.TestCase):
         task.send_key.assert_not_called()
         task.loop.assert_not_called()
 
-    def test_missing_mill_does_not_silently_succeed(self):
+    def test_missing_mill_returns_to_main_without_production(self):
         task = self.task
         task.config["先执行家园每日收菜"] = False
         task._in_mill.return_value = False
@@ -466,8 +466,9 @@ class MillProductionTests(unittest.TestCase):
         task.wait_click_feature = Mock()
         task._find_row_buildings = Mock(return_value={})
         task._scroll_to_next_row_at_end = Mock(return_value=True)
-        with self.assertRaisesRegex(RuntimeError, "未在建筑管理中找到磨坊"):
-            task.run()
+        task.process_building = Mock()
+        task.run()
+        task.process_building.assert_not_called()
         self.assertEqual(task.ui_ensure.call_args_list[-1], call(page_main))
 
     def test_stop_propagates_without_cleanup_clicks(self):

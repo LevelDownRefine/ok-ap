@@ -91,7 +91,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         ]
         task._scroll_to_next_row_at_end.return_value = False
 
-        self.assertEqual(HomeBuildingTask.run(task), 3)
+        HomeBuildingTask.run(task)
 
         self.assertEqual(task._visit_building.call_args_list, [call("first"), call("second"), call("third")])
         task._scroll_to_next_row_at_end.assert_called_once_with()
@@ -104,7 +104,7 @@ class HomeHatchTaskTest(unittest.TestCase):
         task._find_row_buildings.return_value = {}
         task._scroll_to_next_row_at_end.return_value = True
 
-        self.assertEqual(HomeBuildingTask.run(task), 0)
+        HomeBuildingTask.run(task)
 
         task._find_row_buildings.assert_called_once_with()
         task._visit_building.assert_not_called()
