@@ -210,23 +210,15 @@ class MillScreenTests(unittest.TestCase):
         self.assertAlmostEqual(task.click.call_args_list[1].args[0], 1100, delta=4)
         self.assertNotIn(call(*mill._PICKER_CONFIRM), task.click.call_args_list)
 
-    def test_picker_uses_real_stock_positions_and_confirms_only_the_highlighted_slot(self):
-        frame = fixture("home_orders/ja_material_choice.jpg", 300, 246)
+    def test_mill_picker_does_not_confirm_an_unselected_quality(self):
+        frame = fixture("home_mill/ja_picker.jpg", 300, 246)
         task = self.task
-        self.assertTrue(task._in_picker(frame))
-        closed = cv2.imread(str(ROOT / "ok_templates/screenshot_20261127_222930.png"))
-        task._in_mill = Mock(side_effect=lambda f: f is closed)
-        task.loop = Mock(side_effect=[[frame], [frame], [frame], [closed]])
-        self.assertTrue(task._pick_material("product_wheat_flour", 1))
-        self.assertAlmostEqual(task.click.call_args_list[1].args[0], 878, delta=4)
-        self.assertEqual(task.click.call_args_list[-1], call(*mill._PICKER_CONFIRM))
-        task.click.reset_mock()
         task.config["优先高品质食材"] = True
         task.loop = Mock(return_value=[frame])
-        # 画面仍选中左边，不能替用户确认错误品质。
+        # 最高品质库存为 16，足够两份，但截图仍选中最左侧的普通品质。
         with self.assertRaises(RuntimeError):
-            task._pick_material("product_wheat_flour", 1)
-        self.assertAlmostEqual(task.click.call_args_list[1].args[0], 1026, delta=4)
+            task._pick_material("product_wheat_flour", task.UNIT_COST)
+        self.assertAlmostEqual(task.click.call_args_list[1].args[0], 1248, delta=4)
         self.assertNotIn(call(*mill._PICKER_CONFIRM), task.click.call_args_list)
 
 
@@ -315,13 +307,31 @@ class MillProductionTests(unittest.TestCase):
         self.assertEqual(task._wait_click_claim.call_count, 2)
         self.assertEqual(task._wait_idle_count.call_args.kwargs, {"settle_time": 1, "raise_on_timeout": False})
 
-    def test_material_counts_and_unreadable_stock(self):
-        self.assertEqual(mill._amounts("１２，３４５ ／ １，０００"), (12345, 1000))
-        self.assertEqual(mill._amounts("1.5萬/2"), (15000, 2))
-        self.assertEqual(mill._amounts("1.5K", unit_cost=3), (1500, 3))
-        self.assertEqual(mill._amounts("2/5", unit_cost=3), (2, 5))
-        for invalid in ("", "23", "0/0", "1,2/3", "3/"):
-            self.assertIsNone(mill._amounts(invalid))
+    def test_material_stock_accepts_counts_and_abbreviations_only(self):
+        for text, expected in (
+            ("0", 0),
+            ("１２，３４５", 12345),
+            ("1.5萬", 15000),
+            ("3万", 30000),
+            ("1.5K", 1500),
+            ("2M", 2000000),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(mill._parse_stock(text), expected)
+        for invalid in ("", "2/5", "1,2", "3/", "1.5", "万"):
+            self.assertIsNone(mill._parse_stock(invalid))
+
+    def test_picker_requires_stock_for_two_batches(self):
+        task = self.task
+        task._in_picker = Mock(side_effect=[True, True, True, True, True, False])
+        task._close_picker = Mock()
+        task._slot_selected = Mock(return_value=True)
+        task.ocr.return_value = [Box(640, 480, 40, 20, name="5")]
+        self.assertFalse(task._pick_material("product_pie_flour", task.UNIT_COST))
+        task._close_picker.assert_called_once()
+        task.ocr.return_value = [Box(640, 480, 40, 20, name="6")]
+        self.assertTrue(task._pick_material("product_pie_flour", task.UNIT_COST))
+        task._slot_selected.assert_called_once()
 
     def test_pie_flour_selects_material_without_reading_ingredient_fraction(self):
         task = self.task

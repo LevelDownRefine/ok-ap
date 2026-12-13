@@ -44,20 +44,16 @@ PRODUCTS = (
 PRODUCT_LABELS = {key: label for label, key in PRODUCTS}
 
 
-def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | None:
-    """选料弹窗只显示库存时，用配方单份用量补充分母。"""
-    text = clean(text).casefold().replace("⁄", "/").replace("∕", "/")
-    if unit_cost is not None and "/" not in text:
-        text = f"{text}/{unit_cost}"
-    match = re.fullmatch(r"(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([km万萬]?)/(\d{1,3}(?:,\d{3})+|\d+)", text)
+def _parse_stock(text: str) -> float | None:
+    """解析选料弹窗中的库存数量，无法识别时返回 None。"""
+    match = re.fullmatch(r"(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([km万萬]?)", clean(text).casefold())
     if not match:
         return None
-    whole, decimal, unit, required = match.groups()
-    total = int(required.replace(",", ""))
-    if not total or (decimal and not unit):
+    whole, decimal, unit = match.groups()
+    if decimal and not unit:
         return None
     scale = {"": 1, "k": 1000, "m": 1000000, "万": 10000, "萬": 10000}[unit]
-    return float(whole.replace(",", "") + (decimal or "")) * scale, total
+    return float(whole.replace(",", "") + (decimal or "")) * scale
 
 
 class HomeMillTask(HomeBuildingTask):
@@ -427,9 +423,9 @@ class HomeMillTask(HomeBuildingTask):
             if not self._in_picker(frame):
                 continue
             slots = [
-                (word.center(), amounts)
+                (word.center(), stock)
                 for word in self.ocr(*_PICKER_COUNTS, frame=frame)
-                if (amounts := _amounts(word.name, unit_cost=unit_cost))
+                if (stock := _parse_stock(word.name)) is not None
             ]
             if slots:
                 break
@@ -437,7 +433,7 @@ class HomeMillTask(HomeBuildingTask):
         else:
             raise self._recipe_error(key)
         minimum_stock = unit_cost * _MIN_BATCH_SIZE
-        available = [center for center, (owned, cost) in slots if owned >= max(cost, minimum_stock)]
+        available = [center for center, stock in slots if stock >= minimum_stock]
         if not available:
             self.logger.info(f"磨坊跳过 {key}，没有品质满足最低库存 {minimum_stock}")
             self._close_picker()
