@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
 import cv2
 import numpy as np
@@ -44,14 +45,14 @@ PRODUCTS = (
 PRODUCT_LABELS = {key: label for label, key in PRODUCTS}
 
 
-def _parse_stock(text: str) -> float | None:
+def _parse_stock(text: str) -> int | None:
     """解析磨坊选料弹窗中单个品质的原料库存。
 
     Args:
         text: OCR 识别的库存文本，例如「411」「12,345」或「1.5万」。
 
     Returns:
-        换算后的库存数量。仅带单位的缩写允许小数，格式无效时返回 None。
+        换算后的整数库存，舍去不足一个的部分。格式无效时返回 None。
     """
     text = clean(text).casefold()
     integer = r"(?:\d+|\d{1,3}(?:,\d{3})+)"
@@ -63,7 +64,7 @@ def _parse_stock(text: str) -> float | None:
         return None
     number, unit = match.groups()
     scale = {"k": 1_000, "m": 1_000_000, "万": 10_000, "萬": 10_000}
-    return float(number.replace(",", "")) * scale[unit]
+    return int(Decimal(number.replace(",", "")) * scale[unit])
 
 
 class HomeMillTask(HomeBuildingTask):

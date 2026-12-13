@@ -314,10 +314,14 @@ class MillProductionTests(unittest.TestCase):
             ("1.5萬", 15000),
             ("3万", 30000),
             ("1.5K", 1500),
+            ("1.001K", 1001),
+            ("0.0059K", 5),
             ("2M", 2000000),
         ):
             with self.subTest(text=text):
-                self.assertEqual(mill._parse_stock(text), expected)
+                stock = mill._parse_stock(text)
+                self.assertIsInstance(stock, int)
+                self.assertEqual(stock, expected)
         for invalid in ("", "2/5", "1,2", "3/", "1.5", "万"):
             self.assertIsNone(mill._parse_stock(invalid))
 
