@@ -174,7 +174,7 @@ class MillScreenTests(unittest.TestCase):
             with self.subTest(size=size):
                 frame = cv2.resize(source, size)
                 self.assertEqual(
-                    [word.name for word in self.task._words(frame, mill._DETAIL_TITLE)], ["風銅インゴット"]
+                    [word.name for word in self.task.ocr(*mill._DETAIL_TITLE, frame=frame)], ["風銅インゴット"]
                 )
                 self.assertEqual(self.task._quantity(frame), 1)
 
@@ -182,7 +182,7 @@ class MillScreenTests(unittest.TestCase):
         frame = fixture("home_mill/ja_mill.jpg", 176, 144)
         task = self.task
         self.assertTrue(task._in_mill(frame))
-        cards = task._words(frame, mill._RECIPE_GRID)
+        cards = task.ocr(*mill._RECIPE_GRID, frame=frame)
         for _, key in mill.PRODUCTS:
             with self.subTest(key=key):
                 matches = [word for word in cards if task._matches(key, word.name)]
@@ -242,11 +242,10 @@ class MillProductionTests(unittest.TestCase):
         self.task._product_offset = 0
         self.task.total_started = 0
 
-    def test_split_recipe_and_quality_title_match_across_locales_without_crossing_columns(self):
+    def test_recipe_and_quality_title_match_across_locales(self):
         task = self.task
         task.ocr.return_value = [
-            Box(551, 250, 40, 20, name="面粉"),
-            Box(504, 249, 44, 20, name="金麥"),
+            Box(504, 249, 87, 20, name="金麥面粉"),
             Box(900, 250, 20, 20, name="盐"),
         ]
         self.assertEqual(task._find_recipe("product_wheat_flour").name, "金麥面粉")
@@ -267,15 +266,16 @@ class MillProductionTests(unittest.TestCase):
         task._in_mill.side_effect = lambda f: f is not None
         with self.assertRaises(RuntimeError):
             task._find_recipe("product_salt")
-        self.assertGreater(task.ocr.call_args.kwargs["frame"].shape[0], self.frame.shape[0])
+        self.assertEqual(task.ocr.call_count, 3)
         task.click.assert_not_called()
 
-    def test_enlarged_ocr_maps_split_card_back_to_screen(self):
+    def test_recipe_retries_split_text_using_default_ocr_and_original_coordinates(self):
         task = self.task
-        task.ocr.side_effect = [[], [Box(100, 200, 80, 40, name="金麦"), Box(182, 200, 80, 40, name="面粉")]]
+        card = Box(504, 249, 87, 20, name="金麦面粉")
+        task.ocr.side_effect = [[Box(504, 249, 44, 20, name="金麦"), Box(551, 250, 40, 20, name="面粉")], [card]]
         task.loop.return_value = [self.frame, self.frame]
-        card = task._find_recipe("product_wheat_flour")
-        self.assertEqual(card.center(), (552, 261))
+        self.assertIs(task._find_recipe("product_wheat_flour"), card)
+        self.assertEqual(task.ocr.call_args_list, [call(*mill._RECIPE_GRID, frame=self.frame)] * 2)
 
     def test_counts_idle_templates_in_queue_column(self):
         task = self.task

@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import re
-import unicodedata
 
 import cv2
 import numpy as np
-from ok import Box, TaskDisabledException
+from ok import TaskDisabledException
 
 from src.data.feature_list import FeatureList
 from src.data.page import page_home_building
 from src.icons import Icons
-from src.tasks.home_orders.interface import is_detail, item_name, material_choice_info
+from src.tasks.home_orders.interface import clean, is_detail, item_name, material_choice_info
 from src.tasks.onetime.home_building_task import HomeBuildingTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
 
@@ -45,14 +44,9 @@ PRODUCTS = (
 PRODUCT_LABELS = {key: label for label, key in PRODUCTS}
 
 
-def normalize(text) -> str:
-    """OCR 文本归一化：全角转半角、去掉空白、忽略大小写。"""
-    return "".join(unicodedata.normalize("NFKC", text or "").split()).casefold()
-
-
 def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | None:
-    """选料弹窗可能只显示库存，此时用配方单份用量补充分母。队列始终要求完整分数。"""
-    text = normalize(text).replace("⁄", "/").replace("∕", "/")
+    """选料弹窗只显示库存时，用配方单份用量补充分母。"""
+    text = clean(text).casefold().replace("⁄", "/").replace("∕", "/")
     if unit_cost is not None and "/" not in text:
         text = f"{text}/{unit_cost}"
     match = re.fullmatch(r"(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?([km万萬]?)/(\d{1,3}(?:,\d{3})+|\d+)", text)
@@ -64,30 +58,6 @@ def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | 
         return None
     scale = {"": 1, "k": 1000, "m": 1000000, "万": 10000, "萬": 10000}[unit]
     return float(whole.replace(",", "") + (decimal or "")) * scale, total
-
-
-def _join_words(words: list[Box]) -> list[Box]:
-    """按从左到右的顺序合并同一行相邻碎片，保留跨列卡片和上下两行的独立位置。"""
-    lines: list[Box] = []
-    for word in sorted(words, key=lambda b: b.x):
-        if not word.name:
-            continue
-        for i, line in enumerate(lines):
-            height = max(line.height, word.height)
-            gap = word.x - (line.x + line.width)
-            if not -height * 0.3 <= gap <= height or abs(line.center()[1] - word.center()[1]) > height * 0.45:
-                continue
-            lines[i] = Box(
-                line.x,
-                min(line.y, word.y),
-                to_x=word.x + word.width,
-                to_y=max(line.y + line.height, word.y + word.height),
-                name=f"{line.name}{word.name}",
-            )
-            break
-        else:
-            lines.append(word)
-    return lines
 
 
 class HomeMillTask(HomeBuildingTask):
@@ -159,28 +129,14 @@ class HomeMillTask(HomeBuildingTask):
             self.find_button(self.box_of_screen(*_PICKER_BUTTON_BOX), frame=frame, name="mill_material_use") is not None
         )
 
-    def _words(self, frame, box, *, enlarge=False):
-        if frame is None:
-            return []
-        if not enlarge:
-            return _join_words(self.ocr(*box, frame=frame, threshold=0.35))
-        # ok-script 的 target_height 只做缩小。小字漏检时放大局部，再映射回原帧。
-        h, w = frame.shape[:2]
-        left, top, right, bottom = (round(v * size) for v, size in zip(box, (w, h, w, h), strict=True))
-        crop = cv2.resize(frame[top:bottom, left:right], None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
-        return [
-            Box(left + word.x / 2, top + word.y / 2, word.width / 2, word.height / 2, name=word.name)
-            for word in _join_words(self.ocr(frame=crop, threshold=0.35))
-        ]
-
     def _matches(self, key, text, *, suffix=False):
         # 游戏和脚本可以使用不同语言。保留原文供日文匹配，同时兼容简繁混识。
         module = self.lang.home_order if key == "queue_idle" else self.lang.home_mill
         matchers = self.fix_match_regex(module.matchers_for_all_locales(key))
-        for value in {normalize(text), normalize(item_name(text))}:
+        for value in {clean(text).casefold(), item_name(text).casefold()}:
             for matcher in matchers:
                 if isinstance(matcher, str):
-                    expected = normalize(matcher)
+                    expected = clean(matcher).casefold()
                     if value == expected or (suffix and value.endswith(expected)):
                         return True
                 elif suffix:
@@ -389,11 +345,11 @@ class HomeMillTask(HomeBuildingTask):
 
     def _detail_matches(self, frame, key):
         # 详情可能带品质前缀。只匹配标题末尾，防止西语 sal 命中 salsa de tomate。
-        return any(self._matches(key, word.name, suffix=True) for word in self._words(frame, _DETAIL_TITLE))
+        return any(self._matches(key, word.name, suffix=True) for word in self.ocr(*_DETAIL_TITLE, frame=frame))
 
     def _quantity(self, frame):
-        words = self._words(frame, _QUANTITY)
-        value = normalize(words[0].name) if len(words) == 1 else ""
+        words = self.ocr(*_QUANTITY, frame=frame)
+        value = clean(words[0].name) if len(words) == 1 else ""
         return int(value) if value.isdecimal() else None
 
     def _card_level(self, frame, word):
@@ -430,7 +386,7 @@ class HomeMillTask(HomeBuildingTask):
         if self.config.get("灰卡用相对亮度判定", False):
             peers = self._product_levels(
                 frame,
-                words if words is not None else self._words(frame, _RECIPE_GRID),
+                words if words is not None else self.ocr(*_RECIPE_GRID, frame=frame),
                 exclude=word,
             )
             if len(peers) < 2:
@@ -444,14 +400,12 @@ class HomeMillTask(HomeBuildingTask):
         return dimmed
 
     def _find_recipe(self, key):
-        enlarge = False
         for frame in self.loop(3, raise_if_time_out=False):
             if self._in_mill(frame):
-                words = self._words(frame, _RECIPE_GRID, enlarge=enlarge)
+                words = self.ocr(*_RECIPE_GRID, frame=frame)
                 for word in words:
                     if self._matches(key, word.name):
                         return None if self._card_dimmed(frame, word, key, words) else word
-                enlarge = True
             self.sleep(0.15)
         raise self._recipe_error(key)
 
@@ -469,18 +423,16 @@ class HomeMillTask(HomeBuildingTask):
             raise self._recipe_error(key)
 
         # 不同配方的选项数和起点不同。按实际库存文字定位，跳过库存不足的品质。
-        enlarge = False
         for frame in self.loop(2, raise_if_time_out=False):
             if not self._in_picker(frame):
                 continue
             slots = [
                 (word.center(), amounts)
-                for word in self._words(frame, _PICKER_COUNTS, enlarge=enlarge)
+                for word in self.ocr(*_PICKER_COUNTS, frame=frame)
                 if (amounts := _amounts(word.name, unit_cost=unit_cost))
             ]
             if slots:
                 break
-            enlarge = not enlarge
             self.sleep(0.15)
         else:
             raise self._recipe_error(key)
