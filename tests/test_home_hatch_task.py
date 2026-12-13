@@ -1,16 +1,14 @@
 import unittest
-from functools import partial
 from unittest.mock import MagicMock, call
 
-from src.tasks.onetime.home_building_task import HomeBuildingTask
+from src.tasks.onetime.home_building_task import HomeBuildingTask, ProductionQueue
 from src.tasks.onetime.home_hatch_task import HomeHatchTask
 
 
 class HomeHatchTaskTest(unittest.TestCase):
     def test_claim_is_bounded_and_closes_result_before_next_claim(self):
         task = MagicMock()
-        task.MAX_CLAIMS = 4
-        task._wait_click_claim = partial(HomeBuildingTask._wait_click_claim, task)
+        task.queue = ProductionQueue(task)
         task.wait_click_feature.side_effect = [True, True, False]
         HomeHatchTask.process_building(task)
         self.assertEqual(task.wait_click_feature.call_count, 3)
@@ -111,8 +109,7 @@ class HomeHatchTaskTest(unittest.TestCase):
 
     def test_claim_stops_after_four(self):
         task = MagicMock()
-        task.MAX_CLAIMS = 4
-        task._wait_click_claim = partial(HomeBuildingTask._wait_click_claim, task)
+        task.queue = ProductionQueue(task)
         task.wait_click_feature.return_value = True
         HomeHatchTask.process_building(task)
         self.assertEqual(task.wait_click_feature.call_count, 4)

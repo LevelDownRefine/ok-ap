@@ -11,19 +11,14 @@ from src.data.feature_list import FeatureList
 from src.data.page import page_home_building
 from src.icons import Icons
 from src.tasks.home_orders.interface import clean
-from src.tasks.onetime.home_building_task import HomeBuildingTask
+from src.tasks.onetime.home_building_task import HomeBuildingTask, MaterialPicker, PickerCloseTimeout
 from src.tasks.onetime.home_daily_task import HomeDailyTask
 
-_INGREDIENT = (0.676, 0.334)
 _QUANTITY_MAX = (0.866, 0.770)
 _QUANTITY = (0.730, 0.747, 0.797, 0.789)
 _START_BUTTON = (0.766, 0.839)
 _PICKER_COUNTS = (0.28, 0.422, 0.72, 0.485)
-_PICKER_CONFIRM = (0.729, 0.694)
-_PICKER_CLOSE_BOX = (0.80, 0.23, 0.85, 0.29)
 _UI_TIMEOUT = 10
-_PICKER_BUTTON_BOX = (0.640, 0.665, 0.820, 0.725)
-_FIRST_CLAIM_BOX = (0.21, 0.49, 0.248, 0.555)
 # 按磨坊卡片的固定顺序列出配方图标。
 PRODUCTS = (
     ("生产·盐", FeatureList.home_mill_salt),
@@ -34,10 +29,6 @@ PRODUCTS = (
     ("生产·玉米粉", FeatureList.home_mill_corn_flour),
     ("生产·派派粉", FeatureList.home_mill_pie_flour),
 )
-
-
-class _PickerCloseTimeout(RuntimeError):
-    """选料弹窗关闭超时，避免异常清理时再次尝试关闭。"""
 
 
 def _amounts(text: str, *, unit_cost: int | None = None) -> tuple[float, int] | None:
@@ -70,8 +61,6 @@ class HomeMillTask(HomeBuildingTask):
     MAX_BUILDINGS = 1
     building_feature = FeatureList.home_building_mill
 
-    IDLE_SLOT_BOX = (0.105, 0.510, 0.165, 0.866)
-    QUEUE_CAPACITY = 4
     UNIT_COST: Final = 3
     MIN_BATCH_SIZE: Final = 2
 
@@ -83,6 +72,7 @@ class HomeMillTask(HomeBuildingTask):
             **kwargs: 传给建筑任务基类的关键字参数。
         """
         super().__init__(*args, **kwargs)
+        self.picker = MaterialPicker(self)
         self.name = "磨坊生产"
         self.description = "在家园中枢的磨坊里按优先级自动生产。"
         self.icon = Icons.Task
@@ -125,25 +115,9 @@ class HomeMillTask(HomeBuildingTask):
         )
         return icon is not None and not self._ui_page_appear_in_frame(page_home_building, frame)
 
-    def _in_picker(self, frame) -> bool:
-        """检查选料弹窗是否打开。
-
-        Args:
-            frame: 待检查的游戏画面。
-
-        Returns:
-            识别到选料弹窗时返回 True。
-        """
-        if frame is None:
-            return False
-        return (
-            self.find_one(FeatureList.confirm_button_2, box=self.box_of_screen(*_PICKER_BUTTON_BOX), frame=frame)
-            is not None
-        )
-
     def _leave_interrupted_mill(self):
         """关闭残留的选料弹窗，若仍在磨坊则退回建筑管理。"""
-        self._close_picker(require_picker=True)
+        self.picker.ensure_close(require_picker=True)
         if self._in_mill(self.next_frame()):
             self.send_key("esc", after_sleep=1)
             self.ui_ensure(page_home_building)
@@ -174,7 +148,7 @@ class HomeMillTask(HomeBuildingTask):
                 if not enabled_recipes or not self.config.get("循环执行", False):
                     break
                 self._wait_next_round()
-        except (TaskDisabledException, _PickerCloseTimeout):
+        except (TaskDisabledException, PickerCloseTimeout):
             raise
         except Exception:
             # 识别失败时尽量收起已知界面，保留原始异常。停止任务后不再发送操作。
@@ -210,80 +184,11 @@ class HomeMillTask(HomeBuildingTask):
         for frame in self.loop(6 * 3600, raise_if_time_out=False):
             if not self._in_mill(frame):
                 return
-            if self._count_idle_slots(frame) or self.find_one(
-                FeatureList.home_hatch_collect, box=self.box_of_screen(*_FIRST_CLAIM_BOX), frame=frame
+            if self.queue.get_available_num(frame) or self.find_one(
+                FeatureList.home_hatch_collect, box=self.box_of_screen(*self.queue.CLAIM_BOX), frame=frame
             ):
                 return
             self.sleep(3)
-
-    def _count_idle_slots(self, frame) -> int | None:
-        """统计生产队列中的空位图标。
-
-        Args:
-            frame: 当前磨坊画面。没有可用画面时传 None。
-
-        Returns:
-            命中的空位数，范围为 0 到 QUEUE_CAPACITY（含）。
-            没有可用画面时返回 None。
-        """
-        if frame is None:
-            return None
-        return len(
-            self.find_feature(
-                FeatureList.home_production_idle,
-                box=self.box_of_screen(*self.IDLE_SLOT_BOX),
-                frame=frame,
-                limit=self.QUEUE_CAPACITY,
-            )
-        )
-
-    def _wait_idle_count(self, accept_idle=None, settle_time: float = 0, raise_on_timeout: bool = True) -> int | None:
-        """等待生产队列的空位数量满足条件。
-
-        Args:
-            accept_idle: 接收空位数的判定函数，省略时接受任意有效计数。
-            settle_time: 判定条件需要连续满足的秒数。
-            raise_on_timeout: 超时时是否抛出异常。
-
-        Returns:
-            满足条件的空位数，0 表示队列已满。关闭超时异常后，超时返回 None。
-
-        Raises:
-            RuntimeError: 等待超时且启用了超时异常。
-        """
-
-        def match_idle_count():
-            """用单元素元组保留零空位这一有效结果。"""
-            frame = self.frame
-            if self._in_mill(frame):
-                free = self._count_idle_slots(frame)
-                if free is not None and (accept_idle is None or accept_idle(free)):
-                    # 0 个空位也是有效计数，包装后 wait_until 不会当成未命中。
-                    return (free,)
-            return None
-
-        match = self.wait_until(match_idle_count, time_out=_UI_TIMEOUT, settle_time=settle_time)
-        if match is not None:
-            return match[0]
-        if raise_on_timeout:
-            raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
-        return None
-
-    def _collect(self) -> None:
-        """领取已完成的产物，空位未增加时重试一次。"""
-        free = self._wait_idle_count()
-        assert free is not None
-        area = self.box_of_screen(*_FIRST_CLAIM_BOX)
-
-        for attempt in range(2):
-            if not self._wait_click_claim(area, time_out=_UI_TIMEOUT) and attempt == 0:
-                return
-            updated = self._wait_idle_count(lambda count: count > free, settle_time=1, raise_on_timeout=False)
-            if updated is not None:
-                self.logger.info(f"磨坊领取已确认，空位 {free} → {updated}")
-                return
-            self.logger.info(f"磨坊第 {attempt + 1} 次领取未确认，领取前有 {free} 个空位")
-        self.log_warning("磨坊领取未确认，重新检查队列")
 
     def _process_round(self, enabled_recipes: list[FeatureList]) -> bool:
         """领取一次成品，轮流尝试配方直到队列已满或无法继续排产。
@@ -294,8 +199,16 @@ class HomeMillTask(HomeBuildingTask):
         Returns:
             队列已满时返回 True，所有配方均未成功时返回 False。
         """
-        self._collect()
-        while idle_count := self._wait_idle_count():
+        available = self.queue.wait_available_num()
+        if (
+            available < self.queue.CAPACITY
+            and self.queue.wait_click_claim()
+            and not self.queue.wait_update(
+                available, post_action=lambda: self.queue.wait_click_claim(time_out=1, after_sleep=0)
+            )
+        ):
+            self.log_warning("磨坊领取未确认，重新检查队列")
+        while idle_count := self.queue.wait_available_num():
             for step in range(len(enabled_recipes)):
                 index = (self._recipe_offset + step) % len(enabled_recipes)
                 if self._produce_one(enabled_recipes[index], idle_count):
@@ -331,9 +244,16 @@ class HomeMillTask(HomeBuildingTask):
         if quantity is None:
             return False
         self.logger.info(f"磨坊开始生产 {recipe} × {quantity}，排产前有 {idle_count} 个空位")
-        self.click(*_START_BUTTON)
-        # 连续命中 1 秒，避免单帧漏检被误判为排产成功。
-        if self._wait_idle_count(lambda count: count == idle_count - 1, settle_time=1, raise_on_timeout=False) is None:
+
+        def start():
+            # 仅在配方和生产数量仍与预览一致时重试。
+            frame = self.frame
+            if self._recipe_selected(frame, card) and self._quantity(frame) == quantity:
+                self.click(*_START_BUTTON, after_sleep=1)
+            else:
+                self.sleep(0.15)
+
+        if not self.queue.wait_update(idle_count, post_action=start, expected=idle_count - 1):
             self.logger.info(f"磨坊跳过 {recipe}，未确认排产后空位减少")
             return False
         return True
@@ -354,7 +274,7 @@ class HomeMillTask(HomeBuildingTask):
             if (
                 self._in_mill(frame)
                 and self._recipe_selected(frame, card)
-                and self._count_idle_slots(frame) == idle_count
+                and self.queue.get_available_num(frame) == idle_count
             ):
                 quantity = self._quantity(frame)
                 if quantity is not None and quantity >= self.MIN_BATCH_SIZE:
@@ -440,22 +360,16 @@ class HomeMillTask(HomeBuildingTask):
             RuntimeError: 跳过配方时无法关闭选料弹窗。
         """
 
-        if not self.wait_until(
-            lambda: self._in_picker(self.frame),
-            time_out=_UI_TIMEOUT,
-            pre_action=lambda: self.click(*_INGREDIENT, after_sleep=1),
-            settle_time=0,
-        ):
+        if not self.picker.ensure_open():
             self.logger.info(f"磨坊跳过 {key}，未识别到选料弹窗")
-            self._close_picker()
+            self.picker.ensure_close()
             return False
 
-        # 不同配方的选项数和起点不同。按实际库存文字定位，跳过库存不足的品质。
         for frame in self.loop(_UI_TIMEOUT, raise_if_time_out=False):
-            if not self._in_picker(frame):
+            if not self.picker.is_open(frame):
                 continue
             slots = [
-                (word.center(), amounts)
+                (word, amounts)
                 for word in self.ocr(*_PICKER_COUNTS, frame=frame)
                 if (amounts := _amounts(word.name, unit_cost=self.UNIT_COST))
             ]
@@ -464,70 +378,19 @@ class HomeMillTask(HomeBuildingTask):
             self.sleep(0.15)
         else:
             self.logger.info(f"磨坊跳过 {key}，未读到品质库存")
-            self._close_picker()
+            self.picker.ensure_close()
             return False
+
         minimum_stock = self.UNIT_COST * self.MIN_BATCH_SIZE
-        available = [center for center, (owned, cost) in slots if owned >= max(cost, minimum_stock)]
+        available = [word for word, (owned, cost) in slots if owned >= max(cost, minimum_stock)]
         if not available:
             self.logger.info(f"磨坊跳过 {key}，没有品质满足最低库存 {minimum_stock}")
-            self._close_picker()
+            self.picker.ensure_close()
             return False
-        x, y = max(available) if self.config.get("优先高品质食材", False) else min(available)
-        confirmed = False
-        for frame in self.loop(_UI_TIMEOUT, raise_if_time_out=False):
-            if self._in_picker(frame):
-                if self._slot_selected(frame, x, y):
-                    self.click(*_PICKER_CONFIRM, after_sleep=0.5)
-                    confirmed = True
-                else:
-                    self.click(x, y - round(0.05 * self.height), after_sleep=0.5)
-            elif confirmed and self._in_mill(frame):
-                return True
-            else:
-                self.sleep(0.15)
+        choose = max if self.config.get("优先高品质食材", False) else min
+        material = choose(available, key=lambda word: word.center()[0])
+        if self.picker.ensure_select(material) and self.picker.ensure_confirm():
+            return True
         self.logger.info(f"磨坊跳过 {key}，未确认选料完成")
-        self._close_picker()
+        self.picker.ensure_close()
         return False
-
-    def _slot_selected(self, frame, x, y) -> bool:
-        """匹配库存数字上方的品质卡选中框。
-
-        Args:
-            frame: 选料弹窗画面。
-            x: 库存数字中心的横坐标，单位为像素。
-            y: 库存数字中心的纵坐标，单位为像素。
-
-        Returns:
-            目标品质卡显示选中框时返回 True。
-        """
-        x, y = x / self.width, y / self.height
-        area = self.box_of_screen(x - 0.03, y - 0.13, x + 0.03, y - 0.09)
-        return self.find_one(FeatureList.home_mill_material_selected, box=area, frame=frame) is not None
-
-    def _close_picker(self, require_picker: bool = False) -> None:
-        """关闭选料弹窗，连续两帧未见按钮才确认关闭。
-
-        Args:
-            require_picker: 启动或异常清理时，先确认是选料弹窗，避免关闭其他界面。
-
-        Raises:
-            RuntimeError: 点击关闭后仍未确认弹窗消失。
-        """
-        area = self.box_of_screen(*_PICKER_CLOSE_BOX)
-        absent = False
-        for frame in self.loop(_UI_TIMEOUT, raise_if_time_out=False):
-            if frame is None:
-                absent = False
-                continue
-            picker_visible = self._in_picker(frame)
-            if picker_visible:
-                require_picker = False
-            if not require_picker and (close := self.find_one(FeatureList.home_claim_cross, box=area, frame=frame)):
-                self.click_box(close, after_sleep=0.5)
-                absent = False
-                continue
-            if absent and not picker_visible:
-                return
-            absent = not picker_visible
-            self.sleep(0.15)
-        raise _PickerCloseTimeout(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
