@@ -5,7 +5,7 @@ from unittest.mock import Mock, call
 
 import cv2
 import numpy as np
-from ok import Box, TaskDisabledException, WaitFailedException
+from ok import Box, TaskDisabledException
 from ok.feature.FeatureSet import FeatureSet
 from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 
@@ -221,8 +221,7 @@ class MillScreenTests(unittest.TestCase):
         task.loop.side_effect = [[frame], [frame]]
         task.next_frame = Mock(return_value=frame)
         # 最右侧仅有 16 个。需要 20 个时应选择倒数第二格，未高亮则不能确认。
-        with self.assertRaises(RuntimeError):
-            task._pick_material("product_wheat_flour", 20)
+        self.assertFalse(task._pick_material("product_wheat_flour", 20))
         self.assertAlmostEqual(task.click.call_args_list[0].args[0], 1100, delta=4)
         self.assertNotIn(call(*mill._PICKER_CONFIRM), task.click.call_args_list)
 
@@ -233,8 +232,7 @@ class MillScreenTests(unittest.TestCase):
         task.loop = Mock(return_value=[frame])
         self._show_picker_after_retry(frame)
         # 最高品质库存为 16，足够两份，但截图仍选中最左侧的普通品质。
-        with self.assertRaises(RuntimeError):
-            task._pick_material("product_wheat_flour", task.UNIT_COST)
+        self.assertFalse(task._pick_material("product_wheat_flour", task.UNIT_COST))
         self.assertAlmostEqual(task.click.call_args_list[2].args[0], 1248, delta=4)
         self.assertNotIn(call(*mill._PICKER_CONFIRM), task.click.call_args_list)
 
@@ -269,7 +267,7 @@ class MillProductionTests(unittest.TestCase):
         self.assertFalse(task._matches("product_salt", "Salsa de tomate", suffix=True))
         self.assertTrue(task._matches("product_wheat_flour", "Ｇｏｌｄ Wheat Flour"))
 
-    def test_gray_card_skips_but_missing_card_retries_then_reports_failure(self):
+    def test_gray_card_skips_but_missing_card_retries_then_skips(self):
         task = self.task
         self.frame[:] = 195
         task.ocr.return_value = [Box(510, 250, 22, 22, name="盐")]
@@ -277,8 +275,7 @@ class MillProductionTests(unittest.TestCase):
         task.ocr.return_value = []
         task.loop.return_value = [None, self.frame, self.frame]
         task._in_mill.side_effect = lambda f: f is not None
-        with self.assertRaises(RuntimeError):
-            task._find_recipe("product_salt")
+        self.assertIsNone(task._find_recipe("product_salt"))
         self.assertEqual(task.ocr.call_count, 3)
         task.click.assert_not_called()
 
@@ -340,11 +337,9 @@ class MillProductionTests(unittest.TestCase):
         task = self.task
         task.wait_feature = Mock()
         task._in_picker = Mock(side_effect=[True, True, True, False])
-        task._close_picker = Mock()
         task._slot_selected = Mock(return_value=True)
         task.ocr.return_value = [Box(640, 480, 40, 20, name="5")]
         self.assertFalse(task._pick_material("product_pie_flour", task.UNIT_COST))
-        task._close_picker.assert_called_once()
         task.ocr.return_value = [Box(640, 480, 40, 20, name="6")]
         self.assertTrue(task._pick_material("product_pie_flour", task.UNIT_COST))
         task._slot_selected.assert_called_once()
@@ -353,6 +348,7 @@ class MillProductionTests(unittest.TestCase):
         task = self.task
         task._find_recipe = Mock(return_value=Box(510, 250, 22, 22))
         task._select_recipe = Mock(return_value=True)
+        task.wait_building_open = Mock()
         task._pick_material = Mock(return_value=False)
         self.assertFalse(task._produce_one("product_pie_flour", 4))
         task._pick_material.assert_called_once_with("product_pie_flour", 3)
@@ -417,6 +413,7 @@ class MillProductionTests(unittest.TestCase):
         task = self.task
         task._find_recipe = Mock(return_value=Box(510, 250, 22, 22))
         task._select_recipe = Mock(return_value=True)
+        task.wait_building_open = Mock()
         task._pick_material = Mock(return_value=False)
         task._detail_matches = Mock(return_value=True)
         task._count_idle_slots = Mock(return_value=4)
@@ -430,8 +427,7 @@ class MillProductionTests(unittest.TestCase):
         task.executor.exit_event.is_set.return_value = False
         task.active_time = Mock(side_effect=[0, 4, 8, 11])
         task.find_one = Mock(return_value=None)
-        with self.assertRaises(WaitFailedException):
-            task._pick_material("product_corn_flour", 3)
+        self.assertFalse(task._pick_material("product_corn_flour", 3))
         task.send_key.assert_not_called()
         self.assertEqual(task.click.call_args_list, [call(*mill._INGREDIENT, after_sleep=1)] * 3)
 
@@ -444,6 +440,47 @@ class MillProductionTests(unittest.TestCase):
         self.assertEqual(task._produce(keys, 4), 4)
         self.assertEqual([c.args[0] for c in task._produce_one.call_args_list], list("abcabc"))
         self.assertEqual(task.total_started, 6)
+
+    def test_failed_selection_and_picker_do_not_block_next_recipe(self):
+        task = self.task
+        task._find_recipe = Mock(return_value=Box(510, 250, 22, 22))
+        task._select_recipe = Mock(side_effect=[False, True, True])
+        task.wait_feature = Mock(return_value=True)
+        task._in_picker = Mock(side_effect=[True, True, False])
+        task.wait_building_open = Mock()
+        task._detail_matches = Mock(return_value=True)
+        task._count_idle_slots = Mock(return_value=1)
+        task._quantity = Mock(return_value=20)
+        task._wait_idle_count = Mock(return_value=0)
+        self.assertEqual(task._produce(["product_pie_flour", "product_corn_flour", "product_salt"], 1), 1)
+        task.wait_building_open.assert_called_once()
+        self.assertEqual(
+            task.click.call_args_list,
+            [call(*mill._PICKER_CLOSE), call(*mill._QUANTITY_MAX, after_sleep=0.3), call(*mill._START_BUTTON)],
+        )
+
+    def test_loop_stops_after_failed_pass_with_partial_queue(self):
+        task = self.task
+        task.config["循环执行"] = True
+        task._collect = Mock(side_effect=[2, 2])
+        task._produce_one = Mock(return_value=False)
+        task._wait_next_round = Mock()
+        task.process_building()
+        self.assertEqual(
+            task._produce_one.call_args_list,
+            [call(key, 2) for label, key in mill.PRODUCTS if task.config.get(label, True)],
+        )
+        task._wait_next_round.assert_not_called()
+
+    def test_full_queue_waits_before_trying_recipes(self):
+        task = self.task
+        task.config["循环执行"] = True
+        task._collect = Mock(side_effect=[0, 0, 2, 1])
+        task._produce_one = Mock(side_effect=[True] + [False] * (2 * len(mill.PRODUCTS)))
+        task._wait_next_round = Mock()
+        task.process_building()
+        task._wait_next_round.assert_called_once_with(0)
+        self.assertEqual(task.total_started, 1)
 
     def test_loop_stays_inside_mill_and_does_not_wait_on_newly_emptied_queue(self):
         task = self.task

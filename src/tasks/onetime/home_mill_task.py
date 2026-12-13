@@ -103,8 +103,7 @@ class HomeMillTask(HomeBuildingTask):
             {
                 "优先高品质食材": "配方原料可替换时，从左往右（低品质→高品质）挑哪一端。",
                 "先执行家园每日收菜": "开始生产前先跑一次「家园每日」的收菜，保证原料入账。",
-                "循环执行": "排满 4 个队列后不结束，等队列空出位置再排下一轮（每轮从下一个产物开始试，顺序会轮转）；"
-                "没有可排产物且队列已空时自动结束，其余情况一直运行到手动停止。",
+                "循环执行": "队列满后等待下一轮，按顺序轮流排产。所有启用的配方均未排产成功时结束。",
                 "循环间隔(秒)": "两轮之间等多久；0 表示自动等队列空出位置（推荐），填正数就固定等这么多秒。",
                 "灰卡用相对亮度判定": "默认按绝对亮度判灰卡（1080p SDR 实测）。开 HDR 或显卡色彩增强时勾上，"
                 "改成与同帧其它卡片比亮度：只有明显更暗才算灰卡；同帧其它产物卡片不足 2 张时不判灰卡。",
@@ -173,9 +172,11 @@ class HomeMillTask(HomeBuildingTask):
                 after = self._collect()
                 if not self.config.get("循环执行", False) or not keys:
                     break
-                if not started and free == after == self.QUEUE_CAPACITY:
+                # _produce 还有空位时返回，说明已整轮未排产。只有收取腾出新空位才需要再试。
+                if after and after == free - started:
+                    self.logger.info(f"磨坊整轮未排产，仍有 {after} 个空位，结束循环")
                     break
-                self._wait_next_round(after, started or free != after)
+                self._wait_next_round(after)
         except TaskDisabledException:
             raise
         except Exception:
@@ -199,7 +200,7 @@ class HomeMillTask(HomeBuildingTask):
         except Exception as exc:
             self.log_warning(f"Home daily claim failed, continue with the mill: {exc}")
 
-    def _wait_next_round(self, free, made_progress):
+    def _wait_next_round(self, free):
         try:
             interval = self.config_float("循环间隔(秒)")
         except ValueError:
@@ -207,8 +208,7 @@ class HomeMillTask(HomeBuildingTask):
         if interval > 0:
             self.sleep(interval)
             return
-        # 有空位却无料时等一格完成，避免反复点同一批灰卡。
-        if made_progress and free:
+        if free:
             return
         for frame in self.loop(6 * 3600, raise_if_time_out=False):
             if not self._in_mill(frame):
@@ -300,9 +300,12 @@ class HomeMillTask(HomeBuildingTask):
         if card is None:
             return False
         if not self._select_recipe(card, key):
-            raise self._recipe_error(key)
+            self.logger.info(f"磨坊跳过 {key}，未确认配方已选中")
+            return False
         # 盐只有一种原料品质，直接通过 MAX 确认可生产数量。
         if key != "product_salt" and not self._pick_material(key, self.UNIT_COST):
+            self._close_picker()
+            self.wait_building_open()
             return False
         self.click(*_QUANTITY_MAX, after_sleep=0.3)
         quantity = None
@@ -320,11 +323,6 @@ class HomeMillTask(HomeBuildingTask):
         # 连续命中 1 秒后才确认，避免单帧漏检被误判为排产成功。
         self._wait_idle_count(lambda count: count == free - 1, settle_time=1)
         return True
-
-    def _recipe_error(self, key):
-        return RuntimeError(
-            self.tr("无法确认磨坊配方或原料数量（{product}）。").format(product=self.tr(PRODUCT_LABELS[key]))
-        )
 
     def _select_recipe(self, card, key):
         x, y = card.center()
@@ -400,16 +398,19 @@ class HomeMillTask(HomeBuildingTask):
                     if self._matches(key, word.name):
                         return None if self._card_dimmed(frame, word, key, words) else word
             self.sleep(0.15)
-        raise self._recipe_error(key)
+        self.logger.info(f"磨坊跳过 {key}，未找到配方")
+        return None
 
     def _pick_material(self, key, unit_cost):
-        self.wait_feature(
+        if not self.wait_feature(
             FeatureList.confirm_button_2,
             box=self.box_of_screen(*_PICKER_BUTTON_BOX),
             time_out=10,
             post_action=lambda: self.click(*_INGREDIENT, after_sleep=1),
-            raise_if_not_found=True,
-        )
+            raise_if_not_found=False,
+        ):
+            self.logger.info(f"磨坊跳过 {key}，未识别到选料弹窗")
+            return False
 
         # 不同配方的选项数和起点不同。按实际库存文字定位，跳过库存不足的品质。
         for frame in self.loop(2, raise_if_time_out=False):
@@ -419,12 +420,12 @@ class HomeMillTask(HomeBuildingTask):
                 break
             self.sleep(0.15)
         else:
-            raise self._recipe_error(key)
+            self.logger.info(f"磨坊跳过 {key}，未识别到原料库存")
+            return False
         minimum_stock = unit_cost * _MIN_BATCH_SIZE
         available = [word.center() for word in slots if _has_enough_stock(word.name, minimum_stock)]
         if not available:
             self.logger.info(f"磨坊跳过 {key}，没有品质满足最低库存 {minimum_stock}")
-            self._close_picker()
             return False
         x, y = max(available) if self.config.get("优先高品质食材", False) else min(available)
         self.click(x, y - round(0.05 * self.height))
@@ -433,13 +434,15 @@ class HomeMillTask(HomeBuildingTask):
                 break
             self.sleep(0.15)
         else:
-            raise self._recipe_error(key)
+            self.logger.info(f"磨坊跳过 {key}，未确认选中原料品质")
+            return False
         self.click(*_PICKER_CONFIRM)
         for frame in self.loop(3, raise_if_time_out=False):
             if self._in_mill(frame) and not self._in_picker(frame):
                 return True
             self.sleep(0.15)
-        raise self._recipe_error(key)
+        self.logger.info(f"磨坊跳过 {key}，选料后未确认返回磨坊")
+        return False
 
     @staticmethod
     def _slot_selected(frame, x, y):
