@@ -159,21 +159,20 @@ class HomeMillTask(HomeBuildingTask):
             self.send_key("esc", after_sleep=1)
             self.ui_ensure(page_home_building)
 
-    def run(self) -> None:
+    def run(self) -> int:
         self.total_started = 0
         self._product_offset = 0
-        self._mill_found = False
         self.info_set(self.tr("已排产"), 0)
         self._leave_interrupted_mill()
         if self.config.get("先执行家园每日收菜", True):
             self._claim_home_daily()
-        super().run()
-        if not self._mill_found:
+        matched = super().run()
+        if not matched:
             raise RuntimeError(self.tr("未在建筑管理中找到磨坊，请确认磨坊建在「生产建筑」里"))
+        return matched
 
     def process_building(self) -> None:
         """留在同一座磨坊内完成所有轮次，正常退出由建筑基类负责。"""
-        self._mill_found = True
         keys = [key for label, key in PRODUCTS if self.config.get(label, True)]
         try:
             while True:

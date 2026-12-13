@@ -82,7 +82,7 @@ class MillScreenTests(unittest.TestCase):
         task.wait_until = Mock(side_effect=lambda condition, **kw: kw["pre_action"]())
         task._collect = Mock(return_value=ALL_IDLE)
         task._produce = Mock(return_value=0)
-        task.run()
+        self.assertEqual(task.run(), 1)
         task.scroll_relative.assert_not_called()
         self.assertEqual(task.wait_click_feature.call_args.args[0], FeatureList.home_building_manage)
         tile = task.click_box.call_args.args[0]
@@ -427,7 +427,6 @@ class MillProductionTests(unittest.TestCase):
         task.wait_click_feature = Mock()
         task._find_row_buildings = Mock(return_value={})
         task._scroll_to_next_row_at_end = Mock(return_value=True)
-        task._mill_found = True
         with self.assertRaisesRegex(RuntimeError, "未在建筑管理中找到磨坊"):
             task.run()
         self.assertEqual(task.ui_ensure.call_args_list[-1], call(page_main))

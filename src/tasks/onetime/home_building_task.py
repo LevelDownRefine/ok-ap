@@ -121,8 +121,12 @@ class HomeBuildingTask(BaseGameTask):
         after = perceptual_hash(area.crop_frame(self.next_frame()))
         return hamming_distance(before, after) <= 3
 
-    def run(self) -> None:
-        """遍历建筑列表，处理目标建筑并返回主界面。"""
+    def run(self) -> int:
+        """遍历建筑列表，处理目标建筑并返回主界面。
+
+        Returns:
+            已处理的目标建筑数量，未找到时返回 0。
+        """
         self.ui_ensure(page_home)
         self.wait_click_feature(FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=1)
         self.ui_ensure(page_home_building)
@@ -142,3 +146,4 @@ class HomeBuildingTask(BaseGameTask):
         else:
             self.logger.warning(f"建筑扫描：达到 {self.MAX_SCROLLS} 次滚动上限")
         self.ui_ensure(page_main)
+        return matched
