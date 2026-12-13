@@ -307,23 +307,13 @@ class MillProductionTests(unittest.TestCase):
         self.assertEqual(task._wait_click_claim.call_count, 2)
         self.assertEqual(task._wait_idle_count.call_args.kwargs, {"settle_time": 1, "raise_on_timeout": False})
 
-    def test_material_stock_accepts_counts_and_abbreviations_only(self):
-        for text, expected in (
-            ("0", 0),
-            ("１２，３４５", 12345),
-            ("1.5萬", 15000),
-            ("3万", 30000),
-            ("1.5K", 1500),
-            ("1.001K", 1001),
-            ("0.0059K", 5),
-            ("2M", 2000000),
-        ):
+    def test_material_stock_threshold(self):
+        for text in ("6", "１２，３４５", "1.5萬", "3万", "0.006K", "2M"):
             with self.subTest(text=text):
-                stock = mill._parse_stock(text)
-                self.assertIsInstance(stock, int)
-                self.assertEqual(stock, expected)
-        for invalid in ("", "2/5", "1,2", "3/", "1.5", "万"):
-            self.assertIsNone(mill._parse_stock(invalid))
+                self.assertIs(mill._has_enough_stock(text, 6), True)
+        for text in ("0", "5", "0.0059K", "", "2/5", "1,2", "3/", "1.5", "万"):
+            with self.subTest(text=text):
+                self.assertIs(mill._has_enough_stock(text, 6), False)
 
     def test_picker_requires_stock_for_two_batches(self):
         task = self.task
