@@ -5,7 +5,7 @@ from unittest.mock import Mock, call
 
 import cv2
 import numpy as np
-from ok import Box, TaskDisabledException
+from ok import Box, TaskDisabledException, WaitFailedException
 from ok.feature.FeatureSet import FeatureSet
 from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 
@@ -192,22 +192,38 @@ class MillScreenTests(unittest.TestCase):
         self.assertEqual(task._count_idle_slots(frame), 1)
         self.assertEqual(task._quantity(frame), 1)
 
+    def _show_picker_after_retry(self, frame):
+        task = self.task
+        mill_frame = fixture("home_mill/ja_mill.jpg", 176, 144)
+        frames = iter([mill_frame, mill_frame, frame])
+
+        def next_frame():
+            task.executor.frame = next(frames)
+            return task.executor.frame
+
+        task.next_frame = next_frame
+        task.executor.exit_event.is_set.return_value = False
+        task.executor.wait_until_settle_time = 0
+
     def test_mill_picker_reads_plain_stock_and_skips_insufficient_quality(self):
         frame = fixture("home_mill/ja_picker.jpg", 300, 246)
         task = self.task
         self.assertTrue(task._in_picker(frame))
         closed = fixture("home_mill/ja_mill.jpg", 176, 144)
-        task.loop = Mock(side_effect=[[frame], [frame], [frame], [closed]])
+        self._show_picker_after_retry(frame)
+        task.loop = Mock(side_effect=[[frame], [frame], [closed]])
         self.assertTrue(task._pick_material("product_wheat_flour", 3))
-        self.assertAlmostEqual(task.click.call_args_list[1].args[0], 658, delta=4)
+        self.assertEqual(task.click.call_args_list[:2], [call(*mill._INGREDIENT, after_sleep=1)] * 2)
+        self.assertAlmostEqual(task.click.call_args_list[2].args[0], 658, delta=4)
         self.assertEqual(task.click.call_args_list[-1], call(*mill._PICKER_CONFIRM))
         task.click.reset_mock()
         task.config["优先高品质食材"] = True
-        task.loop.side_effect = [[frame], [frame], [frame]]
+        task.loop.side_effect = [[frame], [frame]]
+        task.next_frame = Mock(return_value=frame)
         # 最右侧仅有 16 个。需要 20 个时应选择倒数第二格，未高亮则不能确认。
         with self.assertRaises(RuntimeError):
             task._pick_material("product_wheat_flour", 20)
-        self.assertAlmostEqual(task.click.call_args_list[1].args[0], 1100, delta=4)
+        self.assertAlmostEqual(task.click.call_args_list[0].args[0], 1100, delta=4)
         self.assertNotIn(call(*mill._PICKER_CONFIRM), task.click.call_args_list)
 
     def test_mill_picker_does_not_confirm_an_unselected_quality(self):
@@ -215,10 +231,11 @@ class MillScreenTests(unittest.TestCase):
         task = self.task
         task.config["优先高品质食材"] = True
         task.loop = Mock(return_value=[frame])
+        self._show_picker_after_retry(frame)
         # 最高品质库存为 16，足够两份，但截图仍选中最左侧的普通品质。
         with self.assertRaises(RuntimeError):
             task._pick_material("product_wheat_flour", task.UNIT_COST)
-        self.assertAlmostEqual(task.click.call_args_list[1].args[0], 1248, delta=4)
+        self.assertAlmostEqual(task.click.call_args_list[2].args[0], 1248, delta=4)
         self.assertNotIn(call(*mill._PICKER_CONFIRM), task.click.call_args_list)
 
 
@@ -321,7 +338,8 @@ class MillProductionTests(unittest.TestCase):
 
     def test_picker_requires_stock_for_two_batches(self):
         task = self.task
-        task._in_picker = Mock(side_effect=[True, True, True, True, True, False])
+        task.wait_feature = Mock()
+        task._in_picker = Mock(side_effect=[True, True, True, False])
         task._close_picker = Mock()
         task._slot_selected = Mock(return_value=True)
         task.ocr.return_value = [Box(640, 480, 40, 20, name="5")]
@@ -374,6 +392,7 @@ class MillProductionTests(unittest.TestCase):
         task.executor.frame = self.frame
         task.wait_until = Mock(side_effect=lambda condition, **kwargs: condition())
         self.assertTrue(task._produce_one("product_salt", 4))
+        task._pick_material.assert_not_called()
         self.assertIn(call(*mill._QUANTITY_MAX, after_sleep=0.3), task.click.call_args_list)
         self.assertEqual(task.click.call_args_list[-1], call(*mill._START_BUTTON))
         self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 5, "settle_time": 1})
@@ -394,11 +413,27 @@ class MillProductionTests(unittest.TestCase):
                 self.assertEqual(call(*mill._START_BUTTON) in task.click.call_args_list, expected)
                 task._quantity.assert_called_once_with(self.frame)
 
+    def test_salt_skips_picker_and_tries_next_recipe_if_max_is_one(self):
+        task = self.task
+        task._find_recipe = Mock(return_value=Box(510, 250, 22, 22))
+        task._select_recipe = Mock(return_value=True)
+        task._pick_material = Mock(return_value=False)
+        task._detail_matches = Mock(return_value=True)
+        task._count_idle_slots = Mock(return_value=4)
+        task._quantity = Mock(return_value=1)
+        self.assertEqual(task._produce(["product_salt", "product_corn_flour"], 4), 0)
+        task._pick_material.assert_called_once_with("product_corn_flour", task.UNIT_COST)
+        task.click.assert_called_once_with(*mill._QUANTITY_MAX, after_sleep=0.3)
+
     def test_unrecognized_material_popup_does_not_confirm_the_default_quality(self):
-        with self.assertRaises(RuntimeError):
-            self.task._pick_material("product_wheat_flour", 3)
-        self.task.send_key.assert_not_called()
-        self.task.click.assert_called_once_with(*mill._INGREDIENT)
+        task = self.task
+        task.executor.exit_event.is_set.return_value = False
+        task.active_time = Mock(side_effect=[0, 4, 8, 11])
+        task.find_one = Mock(return_value=None)
+        with self.assertRaises(WaitFailedException):
+            task._pick_material("product_corn_flour", 3)
+        task.send_key.assert_not_called()
+        self.assertEqual(task.click.call_args_list, [call(*mill._INGREDIENT, after_sleep=1)] * 3)
 
     def test_rotation_advances_only_after_confirmed_starts_and_can_refill(self):
         task = self.task

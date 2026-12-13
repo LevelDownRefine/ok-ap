@@ -11,7 +11,7 @@ from ok import TaskDisabledException
 from src.data.feature_list import FeatureList
 from src.data.page import page_home_building
 from src.icons import Icons
-from src.tasks.home_orders.interface import clean, is_detail, item_name, material_choice_info
+from src.tasks.home_orders.interface import clean, item_name
 from src.tasks.onetime.home_building_task import HomeBuildingTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
 
@@ -126,19 +126,9 @@ class HomeMillTask(HomeBuildingTask):
     def _in_picker(self, frame) -> bool:
         if frame is None:
             return False
-        # 短文本（如日文「使用」）或禁用按钮可能不满足按钮检测，沿用家园订单的弹窗识别。
-        if material_choice_info(frame) is not None:
-            return True
-        h, w = frame.shape[:2]
-        if np.median(frame[round(0.41 * h) : round(0.43 * h), round(0.49 * w) : round(0.51 * w)]) < 200:
-            return False
-        if any(
-            np.median(frame[int(y * h) - 3 : int(y * h) + 3, int(x * w) - 3 : int(x * w) + 3]) >= 120
-            for x, y in ((0.30, 0.20), (0.05, 0.50))
-        ):
-            return False
         return (
-            self.find_button(self.box_of_screen(*_PICKER_BUTTON_BOX), frame=frame, name="mill_material_use") is not None
+            self.find_one(FeatureList.confirm_button_2, box=self.box_of_screen(*_PICKER_BUTTON_BOX), frame=frame)
+            is not None
         )
 
     def _matches(self, key, text, *, suffix=False):
@@ -314,7 +304,8 @@ class HomeMillTask(HomeBuildingTask):
             return False
         if not self._select_recipe(card, key):
             raise self._recipe_error(key)
-        if not self._pick_material(key, self.UNIT_COST):
+        # 盐只有一种原料品质，直接通过 MAX 确认可生产数量。
+        if key != "product_salt" and not self._pick_material(key, self.UNIT_COST):
             return False
         self.click(*_QUANTITY_MAX, after_sleep=0.3)
         quantity = None
@@ -415,17 +406,13 @@ class HomeMillTask(HomeBuildingTask):
         raise self._recipe_error(key)
 
     def _pick_material(self, key, unit_cost):
-        self.click(*_INGREDIENT)
-        for frame in self.loop(2, raise_if_time_out=False):
-            if self._in_picker(frame):
-                break
-            # 盐等固定原料打开物品详情。未识别到任何弹窗时不能默认选料成功。
-            if frame is not None and is_detail(frame):
-                self.send_key("esc", after_sleep=0.4)
-                return True
-            self.sleep(0.15)
-        else:
-            raise self._recipe_error(key)
+        self.wait_feature(
+            FeatureList.confirm_button_2,
+            box=self.box_of_screen(*_PICKER_BUTTON_BOX),
+            time_out=10,
+            post_action=lambda: self.click(*_INGREDIENT, after_sleep=1),
+            raise_if_not_found=True,
+        )
 
         # 不同配方的选项数和起点不同。按实际库存文字定位，跳过库存不足的品质。
         for frame in self.loop(2, raise_if_time_out=False):
