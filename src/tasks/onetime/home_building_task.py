@@ -54,10 +54,6 @@ class HomeBuildingTask(BaseGameTask):
             raise_if_not_found=True,
         )
 
-    def wait_building_open(self) -> None:
-        """等待建筑详情页出现，超时后由框架抛出异常。"""
-        self.wait_until(self.is_building_open, time_out=10, settle_time=0, raise_if_not_found=True)
-
     def process_building(self) -> None:
         """处理已打开的建筑，由子类实现。"""
         raise NotImplementedError
@@ -144,7 +140,7 @@ class ProductionQueueMixin(TaskMixinBase):
     if TYPE_CHECKING:
 
         def is_building_open(self) -> bool: ...
-        def wait_building_open(self) -> None: ...
+        def wait_building_open(self, pre_action=None) -> None: ...
 
     def get_available_num(self) -> int:
         """等待建筑详情页可见后统计队列空位。

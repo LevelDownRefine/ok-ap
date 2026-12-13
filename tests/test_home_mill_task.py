@@ -86,11 +86,13 @@ class MillScreenTests(unittest.TestCase):
         task.ui_ensure = Mock()
         task.wait_click_feature = Mock()
         task.click_box = Mock()
+        task.wait_building_open = Mock(wraps=task.wait_building_open)
         task.wait_until = Mock(side_effect=lambda condition, **kw: kw["pre_action"]())
         task._process_round = Mock(return_value=False)
         task.run()
         task.scroll_relative.assert_not_called()
         self.assertEqual(task.wait_click_feature.call_args.args[0], FeatureList.home_building_manage)
+        task.wait_building_open.assert_called_once()
         tile = task.click_box.call_args.args[0]
         self.assertEqual(tile.name, FeatureList.home_building_mill)
         self.assertEqual(tile.center(), (292, 525))
