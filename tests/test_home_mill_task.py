@@ -234,6 +234,10 @@ class MillProductionTests(unittest.TestCase):
         self.task._product_offset = 0
         self.task.total_started = 0
 
+    def test_normalize_ocr_text(self):
+        self.assertEqual(mill.normalize(" Ｇｏｌｄ Wheat Ｆｌｏｕｒ "), "goldwheatflour")
+        self.assertEqual(mill.normalize(None), "")
+
     def test_recipe_and_quality_title_match_across_locales(self):
         task = self.task
         task.ocr.return_value = [

@@ -44,6 +44,11 @@ PRODUCTS = (
 PRODUCT_LABELS = {key: label for label, key in PRODUCTS}
 
 
+def normalize(text: str | None) -> str:
+    """清理 OCR 文本中的空白和全角字符，忽略大小写。"""
+    return clean(text or "").casefold()
+
+
 def _has_enough_stock(text: str, minimum: int) -> bool:
     """判断当前品质的原料是否足够排产。
 
@@ -54,7 +59,7 @@ def _has_enough_stock(text: str, minimum: int) -> bool:
     Returns:
         库存达到最低数量时返回 True，无法识别时返回 False。
     """
-    text = clean(text).casefold()
+    text = normalize(text)
     integer = r"(?:\d+|\d{1,3}(?:,\d{3})+)"
     if re.fullmatch(integer, text):
         return int(text.replace(",", "")) >= minimum
@@ -140,10 +145,10 @@ class HomeMillTask(HomeBuildingTask):
         # 游戏和脚本可以使用不同语言。保留原文供日文匹配，同时兼容简繁混识。
         module = self.lang.home_order if key == "queue_idle" else self.lang.home_mill
         matchers = self.fix_match_regex(module.matchers_for_all_locales(key))
-        for value in {clean(text).casefold(), item_name(text).casefold()}:
+        for value in {normalize(text), normalize(item_name(text))}:
             for matcher in matchers:
                 if isinstance(matcher, str):
-                    expected = clean(matcher).casefold()
+                    expected = normalize(matcher)
                     if value == expected or (suffix and value.endswith(expected)):
                         return True
                 elif suffix:
@@ -349,7 +354,7 @@ class HomeMillTask(HomeBuildingTask):
 
     def _quantity(self, frame):
         words = self.ocr(*_QUANTITY, frame=frame)
-        value = clean(words[0].name) if len(words) == 1 else ""
+        value = normalize(words[0].name) if len(words) == 1 else ""
         return int(value) if value.isdecimal() else None
 
     def _card_level(self, frame, word):
