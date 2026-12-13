@@ -18,7 +18,7 @@ class HomeBuildingTask(BaseGameTask):
     ├─ 每轮扫描两行
     │  ├─ _find_row_buildings 多帧检测建筑，按行列去重
     │  ├─ 按行列倒序逐个调用 _visit_building
-    │  │  ├─ 点击建筑，等待子类确认进入
+    │  │  ├─ 点击建筑，等待生产队列出现
     │  │  ├─ 调用子类处理建筑
     │  │  └─ 返回建筑管理
     │  ├─ 每处理完一个建筑计数一次，达到数量上限立即停止
@@ -34,13 +34,43 @@ class HomeBuildingTask(BaseGameTask):
     MAX_BUILDINGS: int
     building_feature: FeatureList
 
-    def is_building_open(self) -> bool:
-        """判断是否进入建筑详情页，由子类实现。
+    # 以 1920x1080 为基准，普通布局和锻造铺的队列纸页折角各留 2 像素余量。
+    QUEUE_EDGE_BOXES: Final = ((455, 707, 500, 761), (341, 814, 386, 868))
 
-        Returns:
-            bool: 已进入详情页时为 True。
+    def _queue_visible(self) -> bool:
+        """检查当前画面是否有生产队列的纸页折角。"""
+        return self.frame is not None and any(
+            self.find_one(
+                FeatureList.home_production_queue,
+                box=self.box_of_screen_scaled(1920, 1080, *bounds),
+                threshold=0.8,
+            )
+            is not None
+            for bounds in self.QUEUE_EDGE_BOXES
+        )
+
+    def wait_building_open(self, pre_action=None) -> None:
+        """等待生产队列出现，超时后由框架抛出异常。
+
+        Args:
+            pre_action: 进入建筑时的点击操作。
         """
-        raise NotImplementedError
+
+        def opened():
+            if self._queue_visible():
+                return True
+            if pre_action is None or self.ui_page_appear(page_home_building):
+                return False
+            # 翻书动画期间先等队列落位，避免重复点击详情页。
+            for frame in self.loop(1.5, raise_if_time_out=False):
+                if frame is not None and self._queue_visible():
+                    return True
+                if frame is not None and self.ui_page_appear(page_home_building):
+                    break
+                self.sleep(0.1)
+            return False
+
+        self.wait_until(opened, time_out=10, pre_action=pre_action, settle_time=0, raise_if_not_found=True)
 
     def process_building(self) -> None:
         """处理已打开的建筑，由子类实现。"""
@@ -90,12 +120,7 @@ class HomeBuildingTask(BaseGameTask):
         Args:
             station: 建筑模板匹配框。
         """
-        self.wait_until(
-            self.is_building_open,
-            time_out=10,
-            raise_if_not_found=True,
-            pre_action=lambda station=station: self.click_box(station, after_sleep=1),
-        )
+        self.wait_building_open(pre_action=lambda: self.click_box(station, after_sleep=1))
         self.logger.info(f"建筑扫描：已进入坐标 {station.center()} 的建筑")
         self.process_building()
         self.send_key("esc", after_sleep=1)
