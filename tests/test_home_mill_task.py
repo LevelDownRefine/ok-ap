@@ -73,7 +73,7 @@ class MillScreenTests(unittest.TestCase):
         grid = cv2.imread(str(ROOT / "ok_templates/home_buildings_idle.png"))
         assert grid is not None
         task.next_frame = Mock(return_value=grid)
-        task.executor.frame = None
+        task.executor.frame = grid
         task.loop = Mock(return_value=[None, grid])
         task.scroll_relative = Mock()
         task.ui_ensure = Mock()
@@ -115,6 +115,7 @@ class MillScreenTests(unittest.TestCase):
     def test_open_waits_for_book_animation_before_allowing_another_click(self):
         frame = fixture("home_mill/ja_mill.jpg", 176, 144)
         task = self.task
+        task.executor.frame = cv2.imread(str(ROOT / "ok_templates/home_buildings_idle.png"))
         frames = iter([np.zeros_like(frame), frame])
 
         def next_frame():
@@ -154,7 +155,8 @@ class MillScreenTests(unittest.TestCase):
                 assert frame is not None
                 task.executor.method.height, task.executor.method.width = frame.shape[:2]
                 task.executor.frame = frame
-                self.assertEqual(task._queue_visible(), visible)
+                task.wait_until = Mock(side_effect=lambda condition, **kw: self.assertEqual(bool(condition()), visible))
+                task.wait_building_open()
 
     def test_mill_cleanup_does_not_leave_mail(self):
         task = self.task
