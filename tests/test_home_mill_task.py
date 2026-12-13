@@ -370,7 +370,7 @@ class MillProductionTests(unittest.TestCase):
         task.executor.frame = self.frame
         task.wait_until = Mock(side_effect=lambda condition, **kwargs: condition())
         self.assertTrue(task._produce_one("product_salt", 4))
-        self.assertIn(call(*mill._QUANTITY_MAX), task.click.call_args_list)
+        self.assertIn(call(*mill._QUANTITY_MAX, after_sleep=0.3), task.click.call_args_list)
         self.assertEqual(task.click.call_args_list[-1], call(*mill._START_BUTTON))
         self.assertEqual(task.wait_until.call_args.kwargs, {"time_out": 5, "settle_time": 1})
 

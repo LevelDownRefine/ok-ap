@@ -153,11 +153,6 @@ class HomeMillTask(HomeBuildingTask):
                     return True
         return False
 
-    def _tap(self, *args):
-        # ok-script 相对坐标点击不返回值，显式 False 表示没有发送。
-        if self.click(*args) is False:
-            raise RuntimeError(self.tr("磨坊操作未确认，请检查游戏画面和生产队列。"))
-
     def _leave_interrupted_mill(self):
         self._close_picker()
         if self._in_mill(self.next_frame()):
@@ -317,8 +312,7 @@ class HomeMillTask(HomeBuildingTask):
             raise self._recipe_error(key)
         if not self._pick_material(key, self.UNIT_COST):
             return False
-        self._tap(*_QUANTITY_MAX)
-        self.sleep(0.3)
+        self.click(*_QUANTITY_MAX, after_sleep=0.3)
         quantity = None
         for frame in self.loop(3, raise_if_time_out=False):
             if self._in_mill(frame) and self._detail_matches(frame, key) and self._count_idle_slots(frame) == free:
@@ -330,7 +324,7 @@ class HomeMillTask(HomeBuildingTask):
             self.logger.info(f"磨坊跳过 {key}，MAX 后未确认可排产，最后读到的数量为 {quantity}")
             return False
         self.logger.info(f"磨坊开始生产 {key} × {quantity}，排产前有 {free} 个空位")
-        self._tap(*_START_BUTTON)
+        self.click(*_START_BUTTON)
         # 连续命中 1 秒后才确认，避免单帧漏检被误判为排产成功。
         self._wait_idle_count(lambda count: count == free - 1, settle_time=1)
         return True
@@ -343,7 +337,7 @@ class HomeMillTask(HomeBuildingTask):
     def _select_recipe(self, card, key):
         x, y = card.center()
         for dx in (0.09, 0.0):
-            self._tap(int(x + dx * self.width), int(y))
+            self.click(int(x + dx * self.width), int(y))
             for frame in self.loop(1.5, raise_if_time_out=False):
                 if self._in_mill(frame) and self._detail_matches(frame, key):
                     return True
@@ -417,7 +411,7 @@ class HomeMillTask(HomeBuildingTask):
         raise self._recipe_error(key)
 
     def _pick_material(self, key, unit_cost):
-        self._tap(*_INGREDIENT)
+        self.click(*_INGREDIENT)
         for frame in self.loop(2, raise_if_time_out=False):
             if self._in_picker(frame):
                 break
@@ -445,14 +439,14 @@ class HomeMillTask(HomeBuildingTask):
             self._close_picker()
             return False
         x, y = max(available) if self.config.get("优先高品质食材", False) else min(available)
-        self._tap(x, y - round(0.05 * self.height))
+        self.click(x, y - round(0.05 * self.height))
         for frame in self.loop(2, raise_if_time_out=False):
             if self._in_picker(frame) and self._slot_selected(frame, x, y):
                 break
             self.sleep(0.15)
         else:
             raise self._recipe_error(key)
-        self._tap(*_PICKER_CONFIRM)
+        self.click(*_PICKER_CONFIRM)
         for frame in self.loop(3, raise_if_time_out=False):
             if self._in_mill(frame) and not self._in_picker(frame):
                 return True
@@ -471,7 +465,7 @@ class HomeMillTask(HomeBuildingTask):
     def _close_picker(self):
         if not self._in_picker(self.next_frame()):
             return
-        self._tap(*_PICKER_CLOSE)
+        self.click(*_PICKER_CLOSE)
         for frame in self.loop(3, raise_if_time_out=False):
             if frame is not None and not self._in_picker(frame):
                 return
