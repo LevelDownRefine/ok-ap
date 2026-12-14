@@ -88,13 +88,13 @@ class HomeDailyTask(BaseGameTask):
 
         self.wait_feature(
             FeatureList.home_seed_manage,
-            post_action=lambda: click_if_visible(FeatureList.home_farm_hut),
+            pre_action=lambda: click_if_visible(FeatureList.home_farm_hut),
             time_out=10,
             raise_if_not_found=True,
         )
         self.wait_feature(
             FeatureList.home_seed_storage,
-            post_action=lambda: click_if_visible(FeatureList.home_seed_manage),
+            pre_action=lambda: click_if_visible(FeatureList.home_seed_manage),
             time_out=10,
             raise_if_not_found=True,
         )

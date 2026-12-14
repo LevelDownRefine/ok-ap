@@ -270,7 +270,8 @@ class TestHomeHarvest(unittest.TestCase):
         executor.method.height, executor.method.width = self.home.shape[:2]
         executor.device_manager.supported_ratio = 16 / 9
         executor.exit_event.is_set.return_value = False
-        frames = iter([self.home, self.home, hut, hut, hut, storage])
+        executor.frame = self.home
+        frames = iter([self.home, hut, hut, storage])
 
         def next_frame():
             executor.frame = next(frames)
