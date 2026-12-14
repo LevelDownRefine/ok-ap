@@ -80,7 +80,9 @@ class HomeDailyTask(BaseGameTask):
         return self.config.get(key, declared_default)
 
     def _add_seeds(self) -> None:
-        """耕作小屋 → 种子管理 → 种子仓库 → 一键添加。"""
+        """家园中枢 → 耕作小屋 → 种子管理 → 种子仓库 → 一键添加。"""
+        if not self.ui_ensure(page_home):
+            raise TaskDisabledException()
 
         def click_if_visible(feature):
             if button := self.find_one(feature):
@@ -125,11 +127,7 @@ class HomeDailyTask(BaseGameTask):
             raise RuntimeError(self.tr("未找到自动买种子任务"))
 
         if self._sub_task_cfg("自动添加种子") is True:
-            if not self.ui_ensure(page_home):
-                raise TaskDisabledException()
             self._add_seeds()
-            if not self.ui_ensure(page_main):
-                raise TaskDisabledException()
 
     def run(self):
         self.run_home_daily()

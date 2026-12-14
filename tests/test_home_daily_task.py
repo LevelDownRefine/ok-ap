@@ -62,13 +62,7 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.home.run()
         self.assertEqual(
             self.steps.mock_calls,
-            [
-                call.claim(self.home),
-                call.ui_ensure(page_main),
-                call.ui_ensure(page_home),
-                call.add_seeds(),
-                call.ui_ensure(page_main),
-            ],
+            [call.claim(self.home), call.ui_ensure(page_main), call.add_seeds()],
         )
 
     def test_seed_storage_timeout_never_clicks_add(self):
@@ -291,7 +285,7 @@ class TestHomeHarvest(unittest.TestCase):
             [FeatureList.home_farm_hut] * 2 + [FeatureList.home_seed_manage] * 2,
         )
         task.click.assert_called_once_with(0.884, 0.896, after_sleep=1)
-        task.ui_ensure.assert_not_called()
+        task.ui_ensure.assert_called_once_with(page_home)
 
     def test_seed_storage_returns_through_farm_hut(self):
         Page.init_connection(page_main)
