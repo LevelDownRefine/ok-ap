@@ -80,7 +80,7 @@ class HomeDailyTask(BaseGameTask):
         return self.config.get(key, declared_default)
 
     def _add_seeds(self) -> None:
-        """进入耕作小屋，打开种子仓库后点击一次「一键添加」。"""
+        """耕作小屋 → 种子管理 → 种子仓库 → 一键添加 → 回主界面。"""
         if not self.ui_ensure(page_home):
             raise TaskDisabledException()
 
@@ -101,14 +101,7 @@ class HomeDailyTask(BaseGameTask):
             raise_if_not_found=True,
         )
         self.click(0.884, 0.896, after_sleep=1)
-        self.wait_feature(
-            FeatureList.home_farm_hut,
-            post_action=lambda: self.send_key("esc", after_sleep=1),
-            time_out=10,
-            raise_if_not_found=True,
-        )
-        if not self.ui_ensure(page_main):
-            raise TaskDisabledException()
+        self.ensure_main(time_out=30)
 
     def run_home_daily(self):
         """家园每日完整流程，独立运行与被日常执行共用。"""

@@ -262,7 +262,7 @@ class TestHomeHarvest(unittest.TestCase):
         executor.method.height, executor.method.width = self.home.shape[:2]
         executor.device_manager.supported_ratio = 16 / 9
         executor.exit_event.is_set.return_value = False
-        frames = iter([self.home, self.home, hut, hut, hut, storage, storage, hut, self.home])
+        frames = iter([self.home, self.home, hut, hut, hut, storage])
 
         def next_frame():
             executor.frame = next(frames)
@@ -276,14 +276,14 @@ class TestHomeHarvest(unittest.TestCase):
         task.ui_ensure = Mock(return_value=True)
         task.click_box = Mock()
         task.click = Mock()
-        task.send_key = Mock()
+        task.ensure_main = Mock()
         task._add_seeds()
         self.assertEqual(
             [c.args[0].name for c in task.click_box.call_args_list],
             [FeatureList.home_farm_hut] * 2 + [FeatureList.home_seed_manage] * 2,
         )
         task.click.assert_called_once_with(0.884, 0.896, after_sleep=1)
-        self.assertEqual(task.send_key.call_args_list, [call("esc", after_sleep=1)] * 2)
+        task.ensure_main.assert_called_once_with(time_out=30)
 
     def test_claim_leaves_building_list_once_before_opening_home(self):
         grid = _imread(SCREENSHOTS / "home_buildings_idle.png")
