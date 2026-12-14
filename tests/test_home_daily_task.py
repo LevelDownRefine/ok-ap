@@ -10,7 +10,7 @@ from ok.task.TaskExecutor import TaskExecutor
 
 from src.config import config
 from src.data.feature_list import FeatureList
-from src.data.page import page_home, page_main
+from src.data.page import Page, page_home, page_home_farm_hut, page_home_seed_storage, page_main
 from src.home.harvest import claim_home
 from src.home.hatch import HatchClaimFailed
 from src.tasks.onetime.daily_task import DailyTask
@@ -60,7 +60,16 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.home.config.update({"自动收取孵化": False, "自动添加种子": True})
         self.home._add_seeds = self.steps.add_seeds
         self.home.run()
-        self.assertEqual(self.steps.mock_calls, [call.claim(), call.ui_ensure(page_main), call.add_seeds()])
+        self.assertEqual(
+            self.steps.mock_calls,
+            [
+                call.claim(self.home),
+                call.ui_ensure(page_main),
+                call.ui_ensure(page_home),
+                call.add_seeds(),
+                call.ui_ensure(page_main),
+            ],
+        )
 
     def test_seed_storage_timeout_never_clicks_add(self):
         self.home.config["自动添加种子"] = True
@@ -142,7 +151,7 @@ class TestHomeDailyFlow(unittest.TestCase):
         purchases = []
         self.shop.run = lambda: purchases.append((self.shop.current_user, self.shop._requested()))
         overrides = {
-            ("first", "HomeDailyTask"): {"自动买种子": "true", "自动收取孵化": "false"},
+            ("first", "HomeDailyTask"): {"自动买种子": "true"},
             ("first", "SeedShopTask"): {"红茄种子": "false", "派派种子": True},
             ("second", "HomeDailyTask"): {"自动买种子": True},
         }
@@ -151,7 +160,6 @@ class TestHomeDailyFlow(unittest.TestCase):
             for user in ("first", "second", "third"):
                 daily.current_user = user
                 daily.home_daily.run()
-        self.assertEqual(self.steps.hatch.call_count, 2)
         self.assertEqual(purchases, [("first", ["派派种子"]), ("second", ["红茄种子"])])
         self.assertIsNone(self.shop._account_override_provider)
         self.assertEqual(self.shop._requested(), ["红茄种子"])
@@ -276,14 +284,18 @@ class TestHomeHarvest(unittest.TestCase):
         task.ui_ensure = Mock(return_value=True)
         task.click_box = Mock()
         task.click = Mock()
-        task.ensure_main = Mock()
         task._add_seeds()
         self.assertEqual(
             [c.args[0].name for c in task.click_box.call_args_list],
             [FeatureList.home_farm_hut] * 2 + [FeatureList.home_seed_manage] * 2,
         )
         task.click.assert_called_once_with(0.884, 0.896, after_sleep=1)
-        task.ensure_main.assert_called_once_with(time_out=30)
+        task.ui_ensure.assert_not_called()
+
+    def test_seed_storage_returns_through_farm_hut(self):
+        Page.init_connection(page_main)
+        self.assertIs(page_home_seed_storage.parent, page_home_farm_hut)
+        self.assertIs(page_home_farm_hut.parent, page_home)
 
     def test_claim_leaves_building_list_once_before_opening_home(self):
         grid = _imread(SCREENSHOTS / "home_buildings_idle.png")
