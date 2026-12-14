@@ -28,9 +28,15 @@ class HomeDailyTask(BaseGameTask):
     #   1. 本任务面板可编辑（_init_home_daily_config 注册）
     #   2. 被日常执行时经 _sub_task_cfg 读取（多账号覆盖 → 自身配置 → 默认值）
     #   3. 「账号配置」页可按账号覆盖（account_config_tab 收集声明了参数的子任务）
-    sub_task_default_config: dict = {"自动孵蛋": False, "自动买种子": False, "自动添加种子": False}
+    sub_task_default_config: dict = {
+        "自动收取孵化": True,
+        "自动孵蛋": False,
+        "自动买种子": False,
+        "自动添加种子": False,
+    }
     # 与 sub_task_default_config 同键的说明文案
     sub_task_config_description: dict = {
+        "自动收取孵化": "收菜后领取已孵化的奇波。",
         "自动孵蛋": "领取奇波后消耗星结卡孵蛋。是否孵化带特殊标志的蛋可在「自动孵蛋」任务中设置。",
         "自动添加种子": "进入耕作小屋，在种子仓库点击一键添加。",
         "自动买种子": "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。",
@@ -113,7 +119,10 @@ class HomeDailyTask(BaseGameTask):
         if self._sub_task_cfg("自动孵蛋") is True:
             if DailyFeature(self, HomeIncubateTask, switch_key="自动孵蛋").run() is False:
                 raise RuntimeError(self.tr("未找到自动孵蛋任务"))
-        elif DailyFeature(self, HomeHatchTask, switch_key="自动孵化").run() is False:
+        elif (
+            self._sub_task_cfg("自动收取孵化") is True
+            and DailyFeature(self, HomeHatchTask, switch_key="自动孵化").run() is False
+        ):
             raise RuntimeError("未找到自动孵化任务")
 
         # 子任务不会执行独立启动时的归位检查，按 H 进家园前必须先回到主界面。

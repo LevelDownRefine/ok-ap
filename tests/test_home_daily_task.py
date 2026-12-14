@@ -56,6 +56,12 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.home.run()
         self.assertEqual(self.steps.mock_calls, [call.claim(self.home), call.hatch(), call.ui_ensure(page_main)])
 
+    def test_disabling_hatch_keeps_harvest_and_seed_storage(self):
+        self.home.config.update({"自动收取孵化": False, "自动添加种子": True})
+        self.home._add_seeds = self.steps.add_seeds
+        self.home.run()
+        self.assertEqual(self.steps.mock_calls, [call.claim(), call.ui_ensure(page_main), call.add_seeds()])
+
     def test_seed_storage_timeout_never_clicks_add(self):
         self.home.config["自动添加种子"] = True
         self.home.wait_feature = Mock(side_effect=[True, WaitFailedException("storage")])
@@ -136,7 +142,7 @@ class TestHomeDailyFlow(unittest.TestCase):
         purchases = []
         self.shop.run = lambda: purchases.append((self.shop.current_user, self.shop._requested()))
         overrides = {
-            ("first", "HomeDailyTask"): {"自动买种子": "true"},
+            ("first", "HomeDailyTask"): {"自动买种子": "true", "自动收取孵化": "false"},
             ("first", "SeedShopTask"): {"红茄种子": "false", "派派种子": True},
             ("second", "HomeDailyTask"): {"自动买种子": True},
         }
@@ -145,6 +151,7 @@ class TestHomeDailyFlow(unittest.TestCase):
             for user in ("first", "second", "third"):
                 daily.current_user = user
                 daily.home_daily.run()
+        self.assertEqual(self.steps.hatch.call_count, 2)
         self.assertEqual(purchases, [("first", ["派派种子"]), ("second", ["红茄种子"])])
         self.assertIsNone(self.shop._account_override_provider)
         self.assertEqual(self.shop._requested(), ["红茄种子"])

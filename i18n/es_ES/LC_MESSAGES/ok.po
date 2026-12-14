@@ -119,8 +119,8 @@ msgstr "Diario del hogar"
 msgid "完成家园每日任务"
 msgstr "Completa las tareas diarias del hogar"
 
-msgid "收菜并领取已孵化的奇波。可在「家园每日」中开启自动孵蛋和自动买种子。"
-msgstr "Cosecha los cultivos y recoge los Kibo recién nacidos. En «Diario del hogar» puedes activar la incubación automática y la compra automática de semillas."
+msgid "收菜，并按「家园每日」设置收取孵化、购买和添加种子。"
+msgstr "Cosecha y, según los ajustes diarios del hogar, recoge los Kibo nacidos, compra semillas y añádelas."
 
 msgid "自动孵蛋"
 msgstr "Incubación automática"
@@ -1622,6 +1622,12 @@ msgstr "Graba primero al menos un punto de ruta para cada subruta."
 
 msgid "已排产"
 msgstr "En cola"
+
+msgid "自动收取孵化"
+msgstr "Recoger crías automáticamente"
+
+msgid "收菜后领取已孵化的奇波。"
+msgstr "Recoge los Kibo nacidos después de la cosecha."
 
 msgid "自动添加种子"
 msgstr "Añadir semillas automáticamente"
