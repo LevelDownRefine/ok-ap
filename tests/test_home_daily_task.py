@@ -279,7 +279,9 @@ class TestHomeHarvest(unittest.TestCase):
         task.ui_ensure = Mock(return_value=True)
         task.click_box = Mock()
         task.click = Mock()
+        task.sleep = Mock()
         task._add_seeds()
+        task.sleep.assert_called_once_with(1)
         self.assertEqual(
             [c.args[0].name for c in task.click_box.call_args_list],
             [FeatureList.home_farm_hut] * 2 + [FeatureList.home_seed_manage] * 2,

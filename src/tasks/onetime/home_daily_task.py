@@ -94,6 +94,7 @@ class HomeDailyTask(BaseGameTask):
             time_out=10,
             raise_if_not_found=True,
         )
+        self.sleep(1)
         self.wait_feature(
             FeatureList.home_seed_storage,
             pre_action=lambda: click_if_visible(FeatureList.home_seed_manage),
