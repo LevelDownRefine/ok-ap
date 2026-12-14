@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 from ok import TaskDisabledException, WaitFailedException
 from ok.feature.FeatureSet import FeatureSet
+from ok.task.TaskExecutor import TaskExecutor
 
 from src.config import config
 from src.data.feature_list import FeatureList
@@ -54,6 +55,14 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.assertIs(self.home.config["自动孵蛋"], False)
         self.home.run()
         self.assertEqual(self.steps.mock_calls, [call.claim(self.home), call.hatch(), call.ui_ensure(page_main)])
+
+    def test_seed_storage_timeout_never_clicks_add(self):
+        self.home.config["自动添加种子"] = True
+        self.home.wait_feature = Mock(side_effect=[True, WaitFailedException("storage")])
+        self.home.click = Mock()
+        with self.assertRaises(WaitFailedException):
+            self.home.run()
+        self.home.click.assert_not_called()
 
     def test_incubation_replaces_claim_only_visit_before_shop(self):
         self.home.config.update({"自动孵蛋": True, "自动买种子": True})
@@ -238,6 +247,36 @@ class TestHomeHarvest(unittest.TestCase):
         task.sleep = Mock()
         claim_home(task)
         return task
+
+    def test_add_seeds_retries_each_entry_until_the_next_page_appears(self):
+        hut = _imread(SCREENSHOTS / "home_seed_manage.png")
+        storage = _imread(SCREENSHOTS / "home_seed_storage.png")
+        executor = Mock(feature_set=self.templates, wait_until_settle_time=0)
+        executor.method.height, executor.method.width = self.home.shape[:2]
+        executor.device_manager.supported_ratio = 16 / 9
+        executor.exit_event.is_set.return_value = False
+        frames = iter([self.home, self.home, hut, hut, hut, storage, storage, hut, self.home])
+
+        def next_frame():
+            executor.frame = next(frames)
+            return executor.frame
+
+        executor.next_frame.side_effect = next_frame
+        executor.wait_condition.side_effect = lambda *args, **kwargs: TaskExecutor.wait_condition(
+            executor, *args, **kwargs
+        )
+        task = HomeDailyTask(executor, Mock())
+        task.ui_ensure = Mock(return_value=True)
+        task.click_box = Mock()
+        task.click = Mock()
+        task.send_key = Mock()
+        task._add_seeds()
+        self.assertEqual(
+            [c.args[0].name for c in task.click_box.call_args_list],
+            [FeatureList.home_farm_hut] * 2 + [FeatureList.home_seed_manage] * 2,
+        )
+        task.click.assert_called_once_with(0.884, 0.896, after_sleep=1)
+        self.assertEqual(task.send_key.call_args_list, [call("esc", after_sleep=1)] * 2)
 
     def test_claim_leaves_building_list_once_before_opening_home(self):
         grid = _imread(SCREENSHOTS / "home_buildings_idle.png")
