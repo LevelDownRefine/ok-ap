@@ -278,15 +278,16 @@ class TestHomeHarvest(unittest.TestCase):
         task = HomeDailyTask(executor, Mock())
         task.ui_ensure = Mock(return_value=True)
         task.click_box = Mock()
-        task.click = Mock()
-        task.sleep = Mock()
+        actions = Mock()
+        task.click = actions.click
+        task.sleep = actions.sleep
+        actions.sleep.side_effect = lambda _: self.assertIs(executor.frame, storage)
         task._add_seeds()
-        task.sleep.assert_called_once_with(1)
+        self.assertEqual(actions.mock_calls, [call.sleep(1), call.click(0.884, 0.896, after_sleep=1)])
         self.assertEqual(
             [c.args[0].name for c in task.click_box.call_args_list],
             [FeatureList.home_farm_hut] * 2 + [FeatureList.home_seed_manage] * 2,
         )
-        task.click.assert_called_once_with(0.884, 0.896, after_sleep=1)
         task.ui_ensure.assert_called_once_with(page_home)
 
     def test_seed_storage_returns_through_farm_hut(self):

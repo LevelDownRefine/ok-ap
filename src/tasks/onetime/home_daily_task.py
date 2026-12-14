@@ -94,13 +94,13 @@ class HomeDailyTask(BaseGameTask):
             time_out=10,
             raise_if_not_found=True,
         )
-        self.sleep(1)
         self.wait_feature(
             FeatureList.home_seed_storage,
             pre_action=lambda: click_if_visible(FeatureList.home_seed_manage),
             time_out=10,
             raise_if_not_found=True,
         )
+        self.sleep(1)
         self.click(0.884, 0.896, after_sleep=1)
 
     def run_home_daily(self):
