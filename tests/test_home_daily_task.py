@@ -74,12 +74,18 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.home.click.assert_not_called()
 
     def test_incubation_replaces_claim_only_visit_before_shop(self):
-        self.home.config.update({"自动孵蛋": True, "自动买种子": True})
         self.shop.run = self.steps.buy
-        self.home.run()
-        self.assertEqual(
-            self.steps.mock_calls, [call.claim(self.home), call.incubate(), call.ui_ensure(page_main), call.buy()]
-        )
+        self.home._add_seeds = self.steps.add_seeds
+        self.home.config.update({"自动孵蛋": True, "自动买种子": True, "自动添加种子": True})
+        for collect in (False, True):
+            with self.subTest(collect=collect):
+                self.steps.reset_mock()
+                self.home.config["自动收取孵化"] = collect
+                self.home.run()
+                self.assertEqual(
+                    self.steps.mock_calls,
+                    [call.claim(self.home), call.incubate(), call.ui_ensure(page_main), call.buy(), call.add_seeds()],
+                )
 
     def test_missing_incubator_does_not_silently_fall_back_to_collection(self):
         self.home.config["自动孵蛋"] = True

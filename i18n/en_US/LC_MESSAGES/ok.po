@@ -119,8 +119,8 @@ msgstr "Home Daily"
 msgid "完成家园每日任务"
 msgstr "Complete home daily tasks"
 
-msgid "收菜，并按「家园每日」设置收取孵化、购买和添加种子。"
-msgstr "Harvest, then collect hatched Kibo, buy seeds and add seeds according to the daily home settings."
+msgid "收菜，并按「家园每日」设置领取奇波、孵蛋、购买和添加种子。"
+msgstr "Harvest, then collect Kibo, hatch eggs, buy seeds and add seeds according to your Home Daily settings."
 
 msgid "自动孵蛋"
 msgstr "Auto Hatch Eggs"
@@ -1626,8 +1626,8 @@ msgstr "Queued"
 msgid "自动收取孵化"
 msgstr "Automatically collect hatchlings"
 
-msgid "收菜后领取已孵化的奇波。"
-msgstr "Collect hatched Kibo after harvesting."
+msgid "收菜后领取已孵化的奇波。「自动孵蛋」已包含此步骤，无需同时开启。"
+msgstr "Collect hatched Kibo after harvesting. Auto Hatch Eggs already does this, so you can leave this option off when using it."
 
 msgid "自动添加种子"
 msgstr "Automatically add seeds"
