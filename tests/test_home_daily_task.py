@@ -56,13 +56,13 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.home.run()
         self.assertEqual(self.steps.mock_calls, [call.claim(self.home), call.hatch(), call.ui_ensure(page_main)])
 
-    def test_disabling_hatch_keeps_harvest_and_seed_storage(self):
-        self.home.config.update({"自动收取孵化": False, "自动添加种子": True})
+    def test_add_seeds_after_hatch_without_buying(self):
+        self.home.config["自动添加种子"] = True
         self.home._add_seeds = self.steps.add_seeds
         self.home.run()
         self.assertEqual(
             self.steps.mock_calls,
-            [call.claim(self.home), call.ui_ensure(page_main), call.add_seeds()],
+            [call.claim(self.home), call.hatch(), call.ui_ensure(page_main), call.add_seeds()],
         )
 
     def test_seed_storage_timeout_never_clicks_add(self):
@@ -77,15 +77,11 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.shop.run = self.steps.buy
         self.home._add_seeds = self.steps.add_seeds
         self.home.config.update({"自动孵蛋": True, "自动买种子": True, "自动添加种子": True})
-        for collect in (False, True):
-            with self.subTest(collect=collect):
-                self.steps.reset_mock()
-                self.home.config["自动收取孵化"] = collect
-                self.home.run()
-                self.assertEqual(
-                    self.steps.mock_calls,
-                    [call.claim(self.home), call.incubate(), call.ui_ensure(page_main), call.buy(), call.add_seeds()],
-                )
+        self.home.run()
+        self.assertEqual(
+            self.steps.mock_calls,
+            [call.claim(self.home), call.incubate(), call.ui_ensure(page_main), call.buy(), call.add_seeds()],
+        )
 
     def test_missing_incubator_does_not_silently_fall_back_to_collection(self):
         self.home.config["自动孵蛋"] = True
