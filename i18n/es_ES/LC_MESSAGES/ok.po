@@ -1782,8 +1782,8 @@ msgstr "En cola"
 msgid "自动制作"
 msgstr "Fabricación automática"
 
-msgid "更新背包库存，按家园终端的补货规则下单并排产一轮，不等待制作完成。"
-msgstr "Actualiza el inventario, aplica las reglas de reposición del terminal del hogar y programa una ronda de producción sin esperar a que termine."
+msgid "仅限单账号，请确认游戏账号与家园终端一致。更新库存并按补货规则排产一轮，不等待制作完成。"
+msgstr "Solo para una cuenta. Comprueba que coincida con la del terminal del hogar. Actualiza el inventario y programa una ronda según las reglas de reposición sin esperar a que termine."
 
 msgid "自动添加种子"
 msgstr "Añadir semillas automáticamente"

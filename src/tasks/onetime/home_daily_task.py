@@ -43,7 +43,7 @@ class HomeDailyTask(BaseGameTask):
         "自动孵蛋": "领取奇波后消耗星结卡孵蛋。是否孵化带特殊标志的蛋可在「自动孵蛋」任务中设置。",
         "自动买种子": "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。",
         "自动添加种子": "进入耕作小屋，在种子仓库点击一键添加。",
-        "自动制作": "更新背包库存，按家园终端的补货规则下单并排产一轮，不等待制作完成。",
+        "自动制作": "仅限单账号，请确认游戏账号与家园终端一致。更新库存并按补货规则排产一轮，不等待制作完成。",
     }
 
     def __init__(self, *args, **kwargs):
@@ -94,10 +94,15 @@ class HomeDailyTask(BaseGameTask):
 
     def _produce(self) -> None:
         """复用本轮收菜结果刷新库存，按终端规则补货并排产一轮。"""
-        runner = TerminalRunner(self)
-        ledger = runner.store.read()
         scope = self.account_scope
-        if account_key(ledger.account) != account_key(scope.account_id or scope.username):
+        if scope.multi_account:
+            self.log_info("自动制作：多账户模式下跳过，避免未完成批次阻止下次切号")
+            return
+
+        runner = TerminalRunner(self)
+        # 单账号直接使用家园终端当前账本。队列指定了账号时仍需核对归属。
+        account = scope.account_id or scope.username
+        if account and account_key(runner.store.read().account) != account_key(account):
             self.log_warning("自动制作：家园终端与当前账号不一致，跳过制作")
             return
 
