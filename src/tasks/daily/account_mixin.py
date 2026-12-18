@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from src.account.context import AccountScope
@@ -103,5 +102,5 @@ class AccountMixin(BaseGameTask):
             if self.login_flow(username) is not True:
                 raise RuntimeError(self.tr("未能确认切换账号，已停止日常任务。"))
             scope = AccountScope.load(account["account_id"], username=username, independent=independent)
-            with self.use_account(replace(scope, multi_account=True), options=options):
+            with self.use_account(scope, options=options):
                 yield index, len(accounts)

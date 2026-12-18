@@ -64,7 +64,6 @@ class AccountScope:
     account_id: str = ""
     username: str = ""
     lookup: Callable[[str], dict | None] | None = None
-    multi_account: bool = False
 
     @classmethod
     def load(cls, account: str, *, username="", independent=True):

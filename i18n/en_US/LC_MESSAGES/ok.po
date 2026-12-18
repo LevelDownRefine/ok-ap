@@ -1745,8 +1745,8 @@ msgstr "Queued"
 msgid "自动制作"
 msgstr "Auto Craft"
 
-msgid "仅限单账号，请确认游戏账号与家园终端一致。更新库存并按补货规则排产一轮，不等待制作完成。"
-msgstr "Single account only. Check that the game account matches the home terminal. Refresh inventory and queue one round under the restocking rules without waiting for completion."
+msgid "各账号共用家园终端当前补货规则，按背包库存排产一轮，不等待完成，不处理终端订单。"
+msgstr "All accounts use the current home terminal restocking rules. Queue one round based on backpack stock without waiting for completion or processing terminal orders."
 
 msgid "自动添加种子"
 msgstr "Automatically add seeds"

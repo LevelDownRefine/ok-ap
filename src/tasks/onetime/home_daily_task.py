@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
 from ok import TaskDisabledException, WaitFailedException
 
-from src.account.store import account_key
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_main
 from src.home.harvest import claim_home
 from src.home.scheduler import TerminalRunner
+from src.home.terminal import TerminalStore, terminal_store
 from src.icons import Icons
 from src.image.seed_shop import storage_state
 from src.tasks.daily.daily_feature import DailyFeature
@@ -43,7 +46,7 @@ class HomeDailyTask(BaseGameTask):
         "自动孵蛋": "领取奇波后消耗星结卡孵蛋。是否孵化带特殊标志的蛋可在「自动孵蛋」任务中设置。",
         "自动买种子": "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。",
         "自动添加种子": "进入耕作小屋，在种子仓库点击一键添加。",
-        "自动制作": "仅限单账号，请确认游戏账号与家园终端一致。更新库存并按补货规则排产一轮，不等待制作完成。",
+        "自动制作": "各账号共用家园终端当前补货规则，按背包库存排产一轮，不等待完成，不处理终端订单。",
     }
 
     def __init__(self, *args, **kwargs):
@@ -94,23 +97,14 @@ class HomeDailyTask(BaseGameTask):
 
     def _produce(self) -> None:
         """复用本轮收菜结果刷新库存，按终端规则补货并排产一轮。"""
-        scope = self.account_scope
-        if scope.multi_account:
-            self.log_info("自动制作：多账户模式下跳过，避免未完成批次阻止下次切号")
-            return
-
-        runner = TerminalRunner(self)
-        # 单账号直接使用家园终端当前账本。队列指定了账号时仍需核对归属。
-        account = scope.account_id or scope.username
-        if account and account_key(runner.store.read().account) != account_key(account):
-            self.log_warning("自动制作：家园终端与当前账号不一致，跳过制作")
-            return
-
-        state = runner.refresh(collected=True)
-        if state.running or state.uncertain:
-            self.log_warning("自动制作：已有批次尚未确认入包，保留请求")
-        elif state.pending:
-            runner.advance(threshold=0)
+        # 各账号只共用补货规则，库存、订单和生产进度仅在本轮有效。
+        with TemporaryDirectory() as folder:
+            store = TerminalStore(Path(folder) / "terminal.json")
+            with store.edit() as state:
+                state.rules = terminal_store.read().rules
+            runner = TerminalRunner(self, store)
+            if runner.refresh(collected=True).pending:
+                runner.advance(threshold=0, should_yield=lambda: True)
         if not self.ui_ensure(page_main):
             raise TaskDisabledException()
 
