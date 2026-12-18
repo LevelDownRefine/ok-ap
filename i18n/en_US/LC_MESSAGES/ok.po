@@ -1742,6 +1742,12 @@ msgstr "Record at least one waypoint for every sub-route first."
 msgid "已排产"
 msgstr "Queued"
 
+msgid "自动制作"
+msgstr "Auto Craft"
+
+msgid "更新背包库存，按家园终端的补货规则下单并排产一轮，不等待制作完成。"
+msgstr "Refresh inventory, apply home terminal restocking rules and queue one production round without waiting for completion."
+
 msgid "自动添加种子"
 msgstr "Automatically add seeds"
 

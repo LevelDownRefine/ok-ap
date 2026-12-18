@@ -64,6 +64,37 @@ class TestHomeDailyFlow(unittest.TestCase):
             [call.claim(self.home), call.hatch(), call.ui_ensure(page_main), call.add_seeds()],
         )
 
+    @patch("src.tasks.onetime.home_daily_task.TerminalRunner")
+    def test_production_refreshes_and_dispatches_once_without_waiting(self, runner):
+        self.home.config["自动制作"] = True
+        terminal = runner.return_value
+        terminal.store.read.return_value.account = ""
+        terminal.refresh.return_value = Mock(running={}, uncertain={}, pending=[object()])
+        self.home.run()
+        self.assertEqual(
+            terminal.method_calls, [call.store.read(), call.refresh(collected=True), call.advance(threshold=0)]
+        )
+        self.steps.claim.assert_called_once_with(self.home)
+        self.steps.ui_ensure.assert_called_with(page_main)
+
+    @patch("src.tasks.onetime.home_daily_task.TerminalRunner")
+    def test_production_keeps_unfinished_requests_without_dispatching_again(self, runner):
+        self.home.config["自动制作"] = True
+        terminal = runner.return_value
+        terminal.store.read.return_value.account = ""
+        terminal.refresh.return_value = Mock(running={1: 2}, uncertain={}, pending=[object()])
+        self.home.run()
+        terminal.refresh.assert_called_once_with(collected=True)
+        terminal.advance.assert_not_called()
+
+    @patch("src.tasks.onetime.home_daily_task.TerminalRunner")
+    def test_production_skips_another_accounts_terminal(self, runner):
+        self.home.config["自动制作"] = True
+        runner.return_value.store.read.return_value.account = "other"
+        self.home.run()
+        runner.return_value.refresh.assert_not_called()
+        runner.return_value.advance.assert_not_called()
+
     def test_seed_storage_timeout_never_clicks_add(self):
         self.home.config["自动添加种子"] = True
         self.home.loop = Mock(side_effect=WaitFailedException("storage"))

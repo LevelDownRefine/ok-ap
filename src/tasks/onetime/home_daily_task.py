@@ -2,10 +2,12 @@ from __future__ import annotations
 
 from ok import TaskDisabledException, WaitFailedException
 
+from src.account.store import account_key
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_main
 from src.home.harvest import claim_home
+from src.home.scheduler import TerminalRunner
 from src.icons import Icons
 from src.image.seed_shop import storage_state
 from src.tasks.daily.daily_feature import DailyFeature
@@ -15,7 +17,7 @@ from src.tasks.onetime.seed_shop_task import SeedShopTask
 
 
 class HomeDailyTask(BaseGameTask):
-    """家园每日任务：收菜 → 领取奇波并按需孵蛋 → 回主界面 → 买种子 → 添加种子。
+    """家园每日任务：收菜 → 领取奇波并按需孵蛋 → 回主界面 → 买种子 → 添加种子 → 自动制作。
 
     独立运行；也可由 ``DailyFeature`` 包装后接入一键日常（日常不继承本类）。
     """
@@ -34,12 +36,14 @@ class HomeDailyTask(BaseGameTask):
         "自动孵蛋": False,
         "自动买种子": False,
         "自动添加种子": False,
+        "自动制作": False,
     }
     # 与 sub_task_default_config 同键的说明文案
     sub_task_config_description: dict = {
         "自动孵蛋": "领取奇波后消耗星结卡孵蛋。是否孵化带特殊标志的蛋可在「自动孵蛋」任务中设置。",
         "自动买种子": "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。",
         "自动添加种子": "进入耕作小屋，在种子仓库点击一键添加。",
+        "自动制作": "更新背包库存，按家园终端的补货规则下单并排产一轮，不等待制作完成。",
     }
 
     def __init__(self, *args, **kwargs):
@@ -88,6 +92,23 @@ class HomeDailyTask(BaseGameTask):
             ):
                 self.click_box(button, after_sleep=0.6)
 
+    def _produce(self) -> None:
+        """复用本轮收菜结果刷新库存，按终端规则补货并排产一轮。"""
+        runner = TerminalRunner(self)
+        ledger = runner.store.read()
+        scope = self.account_scope
+        if account_key(ledger.account) != account_key(scope.account_id or scope.username):
+            self.log_warning("自动制作：家园终端与当前账号不一致，跳过制作")
+            return
+
+        state = runner.refresh(collected=True)
+        if state.running or state.uncertain:
+            self.log_warning("自动制作：已有批次尚未确认入包，保留请求")
+        elif state.pending:
+            runner.advance(threshold=0)
+        if not self.ui_ensure(page_main):
+            raise TaskDisabledException()
+
     def run_home_daily(self):
         """家园每日完整流程，独立运行与被日常执行共用。"""
         # 收菜
@@ -111,6 +132,9 @@ class HomeDailyTask(BaseGameTask):
 
         if self._sub_task_cfg("自动添加种子") is True:
             self._add_seeds()
+
+        if self._sub_task_cfg("自动制作") is True:
+            self._produce()
 
     def run(self):
         self.run_home_daily()
