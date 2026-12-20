@@ -6,7 +6,7 @@ from ok.feature.Box import Box
 from ok.feature.FeatureSet import FeatureSet
 
 from src.config import config
-from src.tasks.onetime.shiny_treasure_task import ITEMS, F, ShinyTreasureTask
+from src.tasks.onetime.shiny_treasure_task import F, ShinyTreasureTask
 
 
 class TestShinyTreasure(unittest.TestCase):
@@ -36,27 +36,24 @@ class TestShinyTreasure(unittest.TestCase):
             ]
         )
         task._coin = Mock(side_effect=lambda frame, opened: opened == (frame in ("dialog", "min", "max")))
-        task.find_one = Mock(side_effect=lambda feature, frame: feature == F.shiny_stone or frame == "max")
+        task.find_one = Mock(side_effect=lambda feature, frame: feature == "test_item" or frame == "max")
         task._sold_out = Mock(side_effect=lambda frame, feature: frame == "sold")
         task.click = Mock()
-        task._buy(F.shiny_stone)
+        task._buy("test_item")
         self.assertEqual(task.click.call_count, 2)
         task.click.assert_called_with(0.665, 0.628, after_sleep=1)
 
     def test_shop_frames(self):
         features = FeatureSet(debug=False, coco_json=None, **config["template_matching"])
-        shop = cv2.imread("ok_templates/shiny_19-23.png")
         dialog = cv2.imread("ok_templates/shiny_48-26.png")
         sold = cv2.imread("ok_templates/shiny_19-17.png")
-        for item in ITEMS.values():
-            self.assertTrue(features.find_feature(shop, item.value))
-            self.assertFalse(features.find_feature(sold, item.value))
-        self.assertTrue(features.find_feature(shop, F.shiny_selected.value, box=Box(95, 456, 80, 36)))
+        self.assertTrue(features.find_feature(sold, F.shiny_selected.value, box=Box(95, 232, 80, 36)))
+        self.assertTrue(features.find_feature(sold, F.shiny_logo.value))
         self.assertFalse(features.find_feature(sold, F.shiny_selected.value, box=Box(95, 456, 80, 36)))
         self.assertTrue(features.find_feature(sold, F.shiny_sold.value))
         self.assertTrue(features.find_feature(dialog, F.shiny_maximum.value))
-        self.assertFalse(features.find_feature(shop, F.shiny_maximum.value))
-        for frame, opened in [(shop, False), (dialog, True)]:
+        self.assertFalse(features.find_feature(sold, F.shiny_maximum.value))
+        for frame, opened in [(sold, False), (dialog, True)]:
             self.assertEqual(bool(features.find_feature(frame, F.shiny_coin.value, box=Box(1700, 10, 70, 70))), opened)
             self.assertEqual(
                 bool(features.find_feature(frame, F.shiny_coin.value, box=Box(1620, 10, 70, 70))), not opened

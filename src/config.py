@@ -204,7 +204,6 @@ config: AppConfig = {
         ["src.tasks.onetime.claim_daily_task", "ClaimDailyTask"],
         ["src.tasks.onetime.home_order_task", "HomeOrderTask"],
         ["src.tasks.onetime.seed_shop_task", "SeedShopTask"],
-        ["src.tasks.onetime.shiny_treasure_task", "ShinyTreasureTask"],
         ["src.tasks.onetime.super_queue_task", "SuperQueueTask"],
         ["src.tasks.onetime.home_inventory_task", "HomeProductionTask"],
         ["src.tasks.onetime.home_inventory_task", "HomeInventoryTask"],

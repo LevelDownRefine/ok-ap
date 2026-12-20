@@ -557,12 +557,6 @@
       "file_name": "shiny_48-26.png",
       "width": 1920,
       "height": 1080
-    },
-    {
-      "id": 101,
-      "file_name": "shiny_19-23.png",
-      "width": 1920,
-      "height": 1080
     }
   ],
   "annotations": [
@@ -1685,136 +1679,6 @@
       "iscrowd": 0
     },
     {
-      "id": 234,
-      "image_id": 101,
-      "category_id": 229,
-      "bbox": [
-        345.0,
-        227.0,
-        116.0,
-        127.0
-      ],
-      "area": 14732.0,
-      "iscrowd": 0
-    },
-    {
-      "id": 235,
-      "image_id": 101,
-      "category_id": 230,
-      "bbox": [
-        602.0,
-        227.0,
-        116.0,
-        127.0
-      ],
-      "area": 14732.0,
-      "iscrowd": 0
-    },
-    {
-      "id": 236,
-      "image_id": 101,
-      "category_id": 231,
-      "bbox": [
-        859.0,
-        227.0,
-        116.0,
-        127.0
-      ],
-      "area": 14732.0,
-      "iscrowd": 0
-    },
-    {
-      "id": 237,
-      "image_id": 101,
-      "category_id": 232,
-      "bbox": [
-        1116.0,
-        227.0,
-        116.0,
-        127.0
-      ],
-      "area": 14732.0,
-      "iscrowd": 0
-    },
-    {
-      "id": 238,
-      "image_id": 101,
-      "category_id": 233,
-      "bbox": [
-        1373.0,
-        227.0,
-        116.0,
-        127.0
-      ],
-      "area": 14732.0,
-      "iscrowd": 0
-    },
-    {
-      "id": 239,
-      "image_id": 101,
-      "category_id": 234,
-      "bbox": [
-        1630.0,
-        227.0,
-        116.0,
-        127.0
-      ],
-      "area": 14732.0,
-      "iscrowd": 0
-    },
-    {
-      "id": 240,
-      "image_id": 101,
-      "category_id": 235,
-      "bbox": [
-        345.0,
-        587.0,
-        116.0,
-        127.0
-      ],
-      "area": 14732.0,
-      "iscrowd": 0
-    },
-    {
-      "id": 241,
-      "image_id": 101,
-      "category_id": 236,
-      "bbox": [
-        602.0,
-        587.0,
-        116.0,
-        127.0
-      ],
-      "area": 14732.0,
-      "iscrowd": 0
-    },
-    {
-      "id": 242,
-      "image_id": 101,
-      "category_id": 237,
-      "bbox": [
-        859.0,
-        587.0,
-        116.0,
-        127.0
-      ],
-      "area": 14732.0,
-      "iscrowd": 0
-    },
-    {
-      "id": 243,
-      "image_id": 101,
-      "category_id": 238,
-      "bbox": [
-        1116.0,
-        587.0,
-        116.0,
-        127.0
-      ],
-      "area": 14732.0,
-      "iscrowd": 0
-    },
-    {
       "id": 244,
       "image_id": 99,
       "category_id": 224,
@@ -2292,56 +2156,6 @@
     {
       "id": 228,
       "name": "shiny_maximum",
-      "supercategory": ""
-    },
-    {
-      "id": 229,
-      "name": "shiny_crown",
-      "supercategory": ""
-    },
-    {
-      "id": 230,
-      "name": "shiny_butterfly",
-      "supercategory": ""
-    },
-    {
-      "id": 231,
-      "name": "shiny_badge",
-      "supercategory": ""
-    },
-    {
-      "id": 232,
-      "name": "shiny_breath",
-      "supercategory": ""
-    },
-    {
-      "id": 233,
-      "name": "shiny_lava",
-      "supercategory": ""
-    },
-    {
-      "id": 234,
-      "name": "shiny_ore",
-      "supercategory": ""
-    },
-    {
-      "id": 235,
-      "name": "shiny_relic",
-      "supercategory": ""
-    },
-    {
-      "id": 236,
-      "name": "shiny_wood",
-      "supercategory": ""
-    },
-    {
-      "id": 237,
-      "name": "shiny_flower",
-      "supercategory": ""
-    },
-    {
-      "id": 238,
-      "name": "shiny_stone",
       "supercategory": ""
     }
   ]

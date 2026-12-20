@@ -9,18 +9,7 @@ from src.data.feature_list import FeatureList as F
 from src.data.page import page_home, page_main
 from src.icons import Icons
 
-ITEMS = {
-    "惊雷锐冠": F.shiny_crown,
-    "蝶变映镜": F.shiny_butterfly,
-    "无畏荣章": F.shiny_badge,
-    "怨念的气息": F.shiny_breath,
-    "火热的熔岩": F.shiny_lava,
-    "格外坚硬的矿石": F.shiny_ore,
-    "地底的宝物": F.shiny_relic,
-    "雷鸣活木": F.shiny_wood,
-    "血月雾华": F.shiny_flower,
-    "明暗石": F.shiny_stone,
-}
+ITEMS: dict[str, F] = {}
 
 
 class ShinyTreasureTask(BaseGameTask):
