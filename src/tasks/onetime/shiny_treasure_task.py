@@ -73,7 +73,7 @@ class ShinyTreasureTask(BaseGameTask):
     def _sold_out(self, frame, feature):
         """识别当前商品卡片中央的售罄标记。"""
         row, col = divmod(list(ITEMS.values()).index(feature), 6)
-        x, y = 402 + col * 257, 330 + row * 360
+        x, y = 402 + col * 257, 291 + row * 360
         area = self.box_of_screen((x - 45) / 1920, (y - 24) / 1080, (x + 45) / 1920, (y + 24) / 1080)
         return self.find_one(F.shiny_sold, box=area, frame=frame)
 
