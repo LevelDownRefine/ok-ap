@@ -8,13 +8,13 @@ from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList as F
 from src.data.page import page_home, page_main
 from src.icons import Icons
+from src.image.stability import hamming_distance, perceptual_hash
 
 
 class ShinyTreasureTask(BaseGameTask):
     """家园中枢 → 闪亮奇珍 → 角色养成 → 幻彩星结卡 → 奇波养成。"""
 
-    PAGES = (F.shiny_character, F.shiny_cards, F.shiny_kibo)
-    TAB_Y = (222, 334, 446, 557, 670)
+    CHARACTER, CARDS, KIBO = 222, 334, 446
     SHOP_COIN = (0.844, 0.01, 0.88, 0.074)
     DIALOG_COIN = (0.885, 0.01, 0.922, 0.074)
 
@@ -44,31 +44,39 @@ class ShinyTreasureTask(BaseGameTask):
                 pre_action(frame)
 
     def _on_page(self, frame, page):
-        """核对商店、当前分类和列表位置，避免滚动过程中误买相邻分类。"""
-        index = 2 if page == F.shiny_tail else self.PAGES.index(page)
-        y = self.TAB_Y[index]
+        """按左侧选中光圈确认商店分类。"""
+        y = page
         area = self.box_of_screen(0.049, (y + 10) / 1080, 0.092, (y + 46) / 1080)
         return (
             self._coin(frame, False)
             and self.find_one(F.shiny_logo, frame=frame)
             and self.find_one(F.shiny_selected, box=area, frame=frame)
-            and self.find_one(page, frame=frame)
         )
 
     def _select_category(self, page) -> None:
-        """点击分类或向下滚动，直到目标页的标题图标就位。"""
+        """点击分类直到对应光圈亮起。"""
         for frame in self.loop(10):
             if frame is None:
                 continue
             if self._on_page(frame, page):
                 return
-            if page == F.shiny_tail:
-                if self._on_page(frame, F.shiny_kibo):
-                    self.scroll(0.5, 0.5, -24, after_sleep=1)
-            elif self.find_one(F.shiny_logo, frame=frame) and self._coin(frame, False):
-                self.click(0.07, self.TAB_Y[self.PAGES.index(page)] / 1080, after_sleep=1)
+            if self.find_one(F.shiny_logo, frame=frame) and self._coin(frame, False):
+                self.click(0.07, page / 1080, after_sleep=1)
             elif entry := self.find_one(F.shiny_entry, frame=frame):
                 self.click_box(entry, after_sleep=1)
+
+    def _scroll_kibo(self) -> None:
+        """在奇波养成分类内滚动，列表画面未变化时重试。"""
+        before = None
+        for frame in self.loop(10):
+            if frame is None or not self._on_page(frame, self.KIBO):
+                continue
+            h, w = frame.shape[:2]
+            current = perceptual_hash(frame[h // 6 : 3 * h // 4, w // 6 : 9 * w // 10])
+            if before is not None and hamming_distance(before, current) > 8:
+                return
+            before = current
+            self.scroll(0.5, 0.5, -24, after_sleep=1)
 
     def _targets(self, frame, page):
         """只搜索完整两行。星结卡页额外要求卡面匹配幻彩。"""
@@ -81,7 +89,7 @@ class ShinyTreasureTask(BaseGameTask):
             card = self.box_of_screen(cx - 0.05, cy - 0.08, cx + 0.05, cy + 0.08)
             if self.find_one(F.shiny_sold, box=card, frame=frame):
                 continue
-            if page == F.shiny_cards and not self.find_one(F.shiny_rainbow, box=card, frame=frame):
+            if page == self.CARDS and not self.find_one(F.shiny_rainbow, box=card, frame=frame):
                 continue
             targets.append((cx, cy))
         return targets
@@ -110,7 +118,6 @@ class ShinyTreasureTask(BaseGameTask):
 
     def _buy_page(self, page) -> None:
         """每次结算后重新扫描，避免沿用列表重排前的坐标。"""
-        self._select_category(page)
         for _ in range(12):
             for frame in self.loop(2, raise_if_time_out=False):
                 if frame is not None and self._on_page(frame, page):
@@ -120,14 +127,17 @@ class ShinyTreasureTask(BaseGameTask):
             else:
                 return
             self._buy(page, len(targets))
-            if page == F.shiny_cards:
+            if page == self.CARDS:
                 return
 
     def run(self):
         if not self.ui_ensure(page_home):
             raise TaskDisabledException()
-        for page in (*self.PAGES, F.shiny_tail):
+        for page in (self.CHARACTER, self.CARDS, self.KIBO):
+            self._select_category(page)
             self._buy_page(page)
+        self._scroll_kibo()
+        self._buy_page(self.KIBO)
         for frame in self.loop(10):
             if frame is None:
                 continue

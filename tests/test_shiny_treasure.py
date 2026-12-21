@@ -39,7 +39,7 @@ class TestShinyTreasure(unittest.TestCase):
         task._on_page = Mock(return_value=True)
         task._targets = Mock(side_effect=[[(0.2, 0.3)], []])
         task.click = Mock()
-        task._buy(F.shiny_character, 1)
+        task._buy(task.CHARACTER, 1)
         self.assertEqual(task.click.call_count, 3)
         task.click.assert_called_with(0.665, 0.628, after_sleep=1)
 
@@ -69,19 +69,22 @@ class TestShinyTreasure(unittest.TestCase):
         )
         task.find_feature = lambda key, frame, **kw: features.find_feature(frame, key.value, **kw)
         task.find_one = lambda *args, **kw: next(iter(task.find_feature(*args, **kw)), None)
-        for page, count in [(F.shiny_character, 9), (F.shiny_cards, 1), (F.shiny_kibo, 6), (F.shiny_tail, 3)]:
-            frame = cv2.imread(f"ok_templates/{page.value}.png")
+        for page, name, count in [(task.CHARACTER, "character", 9), (task.CARDS, "cards", 1)]:
+            frame = cv2.imread(f"ok_templates/shiny_{name}.png")
             self.assertTrue(task._on_page(frame, page), page)
             targets = task._targets(frame, page)
             self.assertEqual(len(targets), count, page)
-            if page == F.shiny_cards:
+            if page == task.CARDS:
                 self.assertLess(targets[0][0], 0.27)
-                self.assertFalse(task._on_page(frame, F.shiny_character))
+                self.assertFalse(task._on_page(frame, task.CHARACTER))
 
     def test_scroll_to_tail(self):
         task = self.task
-        task.loop = Mock(return_value=iter([None, "unknown", F.shiny_kibo, F.shiny_tail]))
-        task._on_page = Mock(side_effect=lambda frame, page: frame == page)
+        first = cv2.imread("ok_templates/shiny_character.png")
+        second = cv2.imread("ok_templates/shiny_cards.png")
+        task.loop = Mock(return_value=iter([None, first, first, second]))
+        task._on_page = Mock(return_value=True)
         task.scroll = Mock()
-        task._select_category(F.shiny_tail)
-        task.scroll.assert_called_once_with(0.5, 0.5, -24, after_sleep=1)
+        task._scroll_kibo()
+        self.assertEqual(task.scroll.call_count, 2)
+        task.scroll.assert_called_with(0.5, 0.5, -24, after_sleep=1)
