@@ -16,29 +16,50 @@ class TestShinyTreasure(unittest.TestCase):
     def test_submit_once_even_if_dialog_remains(self):
         task = self.task
         task.loop = Mock(
-            side_effect=[
-                iter([None, "unknown", "other", "shop", "shop", "dialog"]),
-                iter(["min", "max"]),
-                iter(["dialog", "dialog", "shop"]),
-                iter(["sold"]),
-            ]
+            return_value=iter([None, "unknown", "other", "shop", "min", "max", "max", "sold", "sold", "sold"])
         )
+        task.box_of_screen = Mock()
+        task.active_time = Mock(side_effect=[0, 2])
         pages = {
             "unknown": None,
             "other": task.GIFT,
-            "shop": task.CHARACTER,
-            "dialog": task.PURCHASE,
+            "shop": task.CARDS,
             "min": task.PURCHASE,
             "max": task.PURCHASE,
-            "sold": task.CHARACTER,
+            "sold": task.CARDS,
         }
         task._get_page = Mock(side_effect=pages.__getitem__)
-        task.find_one = Mock(side_effect=lambda feature, frame: frame == "max")
-        task._targets = Mock(side_effect=[[(0.2, 0.3)], [(0.2, 0.3)], []])
+        task.find_one = Mock(
+            side_effect=lambda feature, **kw: (
+                feature
+                in {
+                    "shop": (F.shiny_rainbow,),
+                    "min": (),
+                    "max": (F.shiny_maximum,),
+                    "sold": (F.shiny_rainbow, F.shiny_sold),
+                }[kw["frame"]]
+            )
+        )
+        task.click_box = Mock()
         task.click = Mock()
-        task._buy(task.CHARACTER, 1)
-        self.assertEqual(task.click.call_count, 4)
+        task._buy_page(task.CARDS, F.shiny_rainbow)
+        task.click_box.assert_called_once()
+        self.assertEqual(task.click.call_count, 2)
         task.click.assert_called_with(0.665, 0.628, after_sleep=1)
+
+    def test_discount_resets_idle_timeout(self):
+        task = self.task
+        task.executor.method.width = 1920
+        task.executor.method.height = 1080
+        task.box_of_screen = Mock()
+        task.loop = Mock(return_value=iter(range(5)))
+        task._get_page = Mock(return_value=task.KIBO)
+        task.find_one = Mock(side_effect=[None, Box(273, 175, 50, 50), None, None])
+        task.active_time = Mock(side_effect=[0, 3, 5])
+        task.click = Mock()
+        task._buy_page(task.KIBO, F.shiny_discount)
+        task.click.assert_called_once()
+        self.assertEqual(task.find_one.call_count, 4)
 
     def test_shop_frames(self):
         features = FeatureSet(
@@ -75,10 +96,11 @@ class TestShinyTreasure(unittest.TestCase):
         for page, name, count in [(task.CHARACTER, "19-17", 0), (task.CARDS, "cards", 1)]:
             frame = cv2.imread(f"ok_templates/shiny_{name}.png")
             self.assertEqual(task._get_page(frame), page)
-            targets = task._targets(frame, page)
+            feature = F.shiny_rainbow if page == task.CARDS else F.shiny_discount
+            targets = task.find_feature(feature, frame=frame, box=task.box_of_screen(0.13, 0.09, 0.94, 0.80))
             self.assertEqual(len(targets), count, page)
             if page == task.CARDS:
-                self.assertLess(targets[0][0], 0.27)
+                self.assertLess(targets[0].center()[0], 500)
         self.assertEqual(task._get_page(cv2.imread("ok_templates/shiny_48-26.png")), task.PURCHASE)
 
     def test_category_positions(self):
@@ -90,14 +112,3 @@ class TestShinyTreasure(unittest.TestCase):
             selected.center.return_value = (180, round(y * 1440 / 1080))
             task.find_one = Mock(side_effect=[None, selected])
             self.assertEqual(task._get_page("frame"), expected)
-
-    def test_scroll_to_tail(self):
-        task = self.task
-        first = cv2.imread("ok_templates/shiny_19-17.png")
-        second = cv2.imread("ok_templates/shiny_cards.png")
-        task.loop = Mock(return_value=iter([None, first, first, second]))
-        task._get_page = Mock(return_value=task.KIBO)
-        task.scroll = Mock()
-        task._scroll_kibo()
-        self.assertEqual(task.scroll.call_count, 2)
-        task.scroll.assert_called_with(0.5, 0.5, -24, after_sleep=1)

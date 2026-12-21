@@ -2,13 +2,12 @@
 
 from collections.abc import Callable
 
-from ok import TaskDisabledException, WaitFailedException
+from ok import TaskDisabledException
 
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList as F
 from src.data.page import page_home, page_main
 from src.icons import Icons
-from src.image.stability import hamming_distance, perceptual_hash
 
 
 class ShinyTreasureTask(BaseGameTask):
@@ -53,70 +52,47 @@ class ShinyTreasureTask(BaseGameTask):
             if pre_action:
                 pre_action(frame, current)
 
-    def _scroll_kibo(self) -> None:
-        """在奇波养成分类内滚动，列表画面未变化时重试。"""
-        before = None
-        for frame in self.loop(10):
-            if frame is None or self._get_page(frame) != self.KIBO:
-                continue
-            h, w = frame.shape[:2]
-            current = perceptual_hash(frame[h // 6 : 3 * h // 4, w // 6 : 9 * w // 10])
-            if before is not None and hamming_distance(before, current) > 8:
-                return
-            before = current
-            self.scroll(0.5, 0.5, -24, after_sleep=1)
+    def _buy_page(self, page: int, feature: F) -> None:
+        """购买当前分类的可见商品，连续 2 秒未找到目标时结束。
 
-    def _targets(self, frame, page):
-        """只搜索完整两行。星结卡页额外要求卡面匹配幻彩。"""
+        Args:
+            page: 允许点击商品的分类。
+            feature: 折扣标记或幻彩星结卡模板。
+        """
         area = self.box_of_screen(0.13, 0.09, 0.94, 0.80)
-        badges = self.find_feature(F.shiny_discount, box=area, frame=frame)
-        targets = []
-        for badge in badges:
-            x, y = badge.center()
-            cx, cy = x / self.width + 104 / 1920, y / self.height + 91 / 1080
-            card = self.box_of_screen(cx - 0.05, cy - 0.08, cx + 0.05, cy + 0.08)
-            if self.find_one(F.shiny_sold, box=card, frame=frame):
+        idle_since = None
+        pending = False
+        for frame in self.loop(40):
+            if frame is None:
                 continue
-            if page == self.CARDS and not self.find_one(F.shiny_rainbow, box=card, frame=frame):
+            current = self._get_page(frame)
+            if current == self.PURCHASE and pending:
+                if self.find_one(F.shiny_maximum, frame=frame):
+                    self.click(0.665, 0.628, after_sleep=1)
+                    pending = False
+                else:
+                    self.click(0.762, 0.57, after_sleep=1)
+            if current != page:
                 continue
-            targets.append((cx, cy))
-        return targets
 
-    def _buy(self, page, count: int) -> None:
-        """重新定位商品，确认滑块到顶后只提交一次，并等待可买数量减少。"""
-
-        def open_item(frame, current):
-            if current == page:
-                targets = self._targets(frame, page)
-                if len(targets) == count:
-                    self.click(*targets[0], after_sleep=1)
-
-        self._wait_page(self.PURCHASE, open_item)
-        for frame in self.loop(10):
-            if frame is None or self._get_page(frame) != self.PURCHASE:
+            item = self.find_one(feature, box=area, frame=frame)
+            if item and feature == F.shiny_rainbow and self.find_one(F.shiny_sold, box=item, frame=frame):
+                item = None
+            if not item:
+                if idle_since is None:
+                    idle_since = self.active_time()
+                elif self.active_time() - idle_since >= 2:
+                    return
                 continue
-            if self.find_one(F.shiny_maximum, frame=frame):
-                self.click(0.665, 0.628, after_sleep=1)
-                break
-            self.click(0.762, 0.57, after_sleep=1)
-        self._wait_page(page)
-        for frame in self.loop(10, raise_if_time_out=WaitFailedException(f"Unconfirmed purchase: {page}")):
-            if frame is not None and self._get_page(frame) == page and len(self._targets(frame, page)) < count:
-                return
 
-    def _buy_page(self, page) -> None:
-        """每次结算后重新扫描，避免沿用列表重排前的坐标。"""
-        for _ in range(12):
-            for frame in self.loop(2, raise_if_time_out=False):
-                if frame is not None and self._get_page(frame) == page:
-                    targets = self._targets(frame, page)
-                    if targets:
-                        break
+            idle_since = None
+            pending = True
+            if feature == F.shiny_discount:
+                # 折扣标记位于左上角，点击商品图标中心。
+                x, y = item.center()
+                self.click(x / self.width + 104 / 1920, y / self.height + 91 / 1080, after_sleep=1)
             else:
-                return
-            self._buy(page, len(targets))
-            if page == self.CARDS:
-                return
+                self.click_box(item, after_sleep=1)
 
     def run(self):
         if not self.ui_ensure(page_home):
@@ -128,11 +104,13 @@ class ShinyTreasureTask(BaseGameTask):
             elif current is None and (entry := self.find_one(F.shiny_entry, frame=frame)):
                 self.click_box(entry, after_sleep=1)
 
-        for page in (self.CHARACTER, self.CARDS, self.KIBO):
+        for page, feature in (
+            (self.CHARACTER, F.shiny_discount),
+            (self.CARDS, F.shiny_rainbow),
+            (self.KIBO, F.shiny_discount),
+        ):
             self._wait_page(page, select_category)
-            self._buy_page(page)
-        self._scroll_kibo()
-        self._buy_page(self.KIBO)
+            self._buy_page(page, feature)
         for frame in self.loop(10):
             if frame is None:
                 continue
