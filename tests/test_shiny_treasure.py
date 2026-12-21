@@ -44,9 +44,12 @@ class TestShinyTreasure(unittest.TestCase):
         task.click.assert_called_with(0.665, 0.628, after_sleep=1)
 
     def test_shop_frames(self):
-        features = FeatureSet(debug=False, coco_json=None, **config["template_matching"])
+        features = FeatureSet(
+            debug=False, coco_json="ok_templates/coco_annotations.json", **config["template_matching"]
+        )
         dialog = cv2.imread("ok_templates/shiny_48-26.png")
         sold = cv2.imread("ok_templates/shiny_19-17.png")
+        assert dialog is not None and sold is not None
         self.assertTrue(features.find_feature(sold, F.shiny_selected.value, box=Box(95, 232, 80, 36)))
         self.assertTrue(features.find_feature(sold, F.shiny_logo.value))
         self.assertFalse(features.find_feature(sold, F.shiny_selected.value, box=Box(95, 456, 80, 36)))
@@ -60,14 +63,18 @@ class TestShinyTreasure(unittest.TestCase):
             )
 
     def test_shop_targets(self):
-        features = FeatureSet(debug=False, coco_json=None, **config["template_matching"])
+        features = FeatureSet(
+            debug=False, coco_json="ok_templates/coco_annotations.json", **config["template_matching"]
+        )
         task = self.task
         task.executor.method.width = 1920
         task.executor.method.height = 1080
-        task.box_of_screen = lambda x, y, r, b: Box(
-            round(x * 1920), round(y * 1080), round((r - x) * 1920), round((b - y) * 1080)
+        task.box_of_screen = Mock(
+            side_effect=lambda x, y, r, b: Box(
+                round(x * 1920), round(y * 1080), round((r - x) * 1920), round((b - y) * 1080)
+            )
         )
-        task.find_feature = lambda key, frame, **kw: features.find_feature(frame, key.value, **kw)
+        task.find_feature = Mock(side_effect=lambda key, frame, **kw: features.find_feature(frame, key.value, **kw))
         task.find_one = lambda *args, **kw: next(iter(task.find_feature(*args, **kw)), None)
         for page, name, count in [(task.CHARACTER, "character", 9), (task.CARDS, "cards", 1)]:
             frame = cv2.imread(f"ok_templates/shiny_{name}.png")
