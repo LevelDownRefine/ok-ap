@@ -13,34 +13,31 @@ class TestShinyTreasure(unittest.TestCase):
     def setUp(self):
         self.task = ShinyTreasureTask(Mock(), Mock(tr=lambda text: text))
 
-    def test_dialog_retries_only_on_source(self):
-        task = self.task
-        task.loop = Mock(return_value=iter([None, "unknown", "shop", "shop", "dialog"]))
-        task._coin = Mock(side_effect=lambda frame, opened: frame == ("dialog" if opened else "shop"))
-        click = Mock()
-        task._wait_purchase_dialog(True, click)
-        self.assertEqual(click.call_count, 2)
-        task.loop.return_value = iter(["shop"])
-        task._wait_purchase_dialog(False, click)
-        self.assertEqual(click.call_count, 2)
-
     def test_submit_once_even_if_dialog_remains(self):
         task = self.task
         task.loop = Mock(
             side_effect=[
-                iter(["shop", "dialog"]),
+                iter([None, "unknown", "other", "shop", "shop", "dialog"]),
                 iter(["min", "max"]),
                 iter(["dialog", "dialog", "shop"]),
                 iter(["sold"]),
             ]
         )
-        task._coin = Mock(side_effect=lambda frame, opened: opened == (frame in ("dialog", "min", "max")))
+        pages = {
+            "unknown": None,
+            "other": task.GIFT,
+            "shop": task.CHARACTER,
+            "dialog": task.PURCHASE,
+            "min": task.PURCHASE,
+            "max": task.PURCHASE,
+            "sold": task.CHARACTER,
+        }
+        task._get_page = Mock(side_effect=pages.__getitem__)
         task.find_one = Mock(side_effect=lambda feature, frame: frame == "max")
-        task._on_page = Mock(return_value=True)
-        task._targets = Mock(side_effect=[[(0.2, 0.3)], []])
+        task._targets = Mock(side_effect=[[(0.2, 0.3)], [(0.2, 0.3)], []])
         task.click = Mock()
         task._buy(task.CHARACTER, 1)
-        self.assertEqual(task.click.call_count, 3)
+        self.assertEqual(task.click.call_count, 4)
         task.click.assert_called_with(0.665, 0.628, after_sleep=1)
 
     def test_shop_frames(self):
@@ -77,20 +74,29 @@ class TestShinyTreasure(unittest.TestCase):
         task.find_one = lambda *args, **kw: next(iter(task.find_feature(*args, **kw)), None)
         for page, name, count in [(task.CHARACTER, "19-17", 0), (task.CARDS, "cards", 1)]:
             frame = cv2.imread(f"ok_templates/shiny_{name}.png")
-            self.assertTrue(task._on_page(frame))
-            self.assertTrue(task._on_page(frame, page), page)
+            self.assertEqual(task._get_page(frame), page)
             targets = task._targets(frame, page)
             self.assertEqual(len(targets), count, page)
             if page == task.CARDS:
                 self.assertLess(targets[0][0], 0.27)
-                self.assertFalse(task._on_page(frame, task.CHARACTER))
+        self.assertEqual(task._get_page(cv2.imread("ok_templates/shiny_48-26.png")), task.PURCHASE)
+
+    def test_category_positions(self):
+        task = self.task
+        task.executor.method.height = 1440
+        task.box_of_screen = Mock()
+        for y, expected in zip((250, 362, 474, 586, 698, 300), (*task.CATEGORIES, None), strict=True):
+            selected = Mock()
+            selected.center.return_value = (180, round(y * 1440 / 1080))
+            task.find_one = Mock(side_effect=[None, selected])
+            self.assertEqual(task._get_page("frame"), expected)
 
     def test_scroll_to_tail(self):
         task = self.task
         first = cv2.imread("ok_templates/shiny_19-17.png")
         second = cv2.imread("ok_templates/shiny_cards.png")
         task.loop = Mock(return_value=iter([None, first, first, second]))
-        task._on_page = Mock(return_value=True)
+        task._get_page = Mock(return_value=task.KIBO)
         task.scroll = Mock()
         task._scroll_kibo()
         self.assertEqual(task.scroll.call_count, 2)

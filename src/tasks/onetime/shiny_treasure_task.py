@@ -14,8 +14,8 @@ from src.image.stability import hamming_distance, perceptual_hash
 class ShinyTreasureTask(BaseGameTask):
     """家园中枢 → 闪亮奇珍 → 角色养成 → 幻彩星结卡 → 奇波养成。"""
 
-    CHARACTER, CARDS, KIBO = 222, 334, 446
-    SHOP_COIN = (0.844, 0.01, 0.88, 0.074)
+    CHARACTER, CARDS, KIBO, TREASURE, GIFT = CATEGORIES = (222, 334, 446, 558, 670)
+    PURCHASE = -1
     DIALOG_COIN = (0.885, 0.01, 0.922, 0.074)
 
     def __init__(self, *args, **kwargs):
@@ -24,50 +24,40 @@ class ShinyTreasureTask(BaseGameTask):
         self.description = "按最大数量购买角色养成和奇波养成的折扣商品，星结卡只买幻彩"
         self.icon = Icons.Task
 
-    def _coin(self, frame, opened):
-        bounds = self.DIALOG_COIN if opened else self.SHOP_COIN
-        return self.find_one(F.shiny_coin, box=self.box_of_screen(*bounds), frame=frame)
+    def _get_page(self, frame) -> int | None:
+        """优先识别购买弹窗，再按左栏光圈位置识别分类。未识别时返回 None。"""
+        if self.find_one(F.shiny_coin, box=self.box_of_screen(*self.DIALOG_COIN), frame=frame):
+            return self.PURCHASE
+        area = self.box_of_screen(0.049, 232 / 1080, 0.092, 716 / 1080)
+        if selected := self.find_one(F.shiny_selected, box=area, frame=frame):
+            # 光圈模板中心在分类点击位置下方 28 像素（1080p）。
+            y = selected.center()[1] * 1080 / self.height - 28
+            for page in self.CATEGORIES:
+                if abs(y - page) <= 18:
+                    return page
+        return None
 
-    def _wait_purchase_dialog(self, opened: bool, pre_action: Callable | None = None) -> None:
-        """等待购买弹窗打开或关闭。
+    def _wait_page(self, target: int, pre_action: Callable | None = None) -> None:
+        """等待目标分类或购买弹窗出现。
 
         Args:
-            opened: True 等待弹窗打开，False 等待弹窗关闭并返回商品列表。
-            pre_action: 仍处于来源页面时执行的操作，接收当前帧。
+            target: 目标分类或 PURCHASE。
+            pre_action: 未到达时执行的操作，接收当前帧和识别到的页面。
         """
         for frame in self.loop(10):
             if frame is None:
                 continue
-            if self._coin(frame, opened):
+            current = self._get_page(frame)
+            if current == target:
                 return
-            if pre_action and self._coin(frame, not opened):
-                pre_action(frame)
-
-    def _on_page(self, frame, page=None):
-        """用金币和选中光圈确认商店列表，可指定目标分类。"""
-        if not self._coin(frame, False):
-            return False
-        top, bottom = (page + 10, page + 46) if page is not None else (232, 716)
-        area = self.box_of_screen(0.049, top / 1080, 0.092, bottom / 1080)
-        return bool(self.find_one(F.shiny_selected, box=area, frame=frame))
-
-    def _select_category(self, page) -> None:
-        """点击分类直到对应光圈亮起。"""
-        for frame in self.loop(10):
-            if frame is None:
-                continue
-            if self._on_page(frame, page):
-                return
-            if self._on_page(frame):
-                self.click(0.07, page / 1080, after_sleep=1)
-            elif entry := self.find_one(F.shiny_entry, frame=frame):
-                self.click_box(entry, after_sleep=1)
+            if pre_action:
+                pre_action(frame, current)
 
     def _scroll_kibo(self) -> None:
         """在奇波养成分类内滚动，列表画面未变化时重试。"""
         before = None
         for frame in self.loop(10):
-            if frame is None or not self._on_page(frame, self.KIBO):
+            if frame is None or self._get_page(frame) != self.KIBO:
                 continue
             h, w = frame.shape[:2]
             current = perceptual_hash(frame[h // 6 : 3 * h // 4, w // 6 : 9 * w // 10])
@@ -95,30 +85,30 @@ class ShinyTreasureTask(BaseGameTask):
     def _buy(self, page, count: int) -> None:
         """重新定位商品，确认滑块到顶后只提交一次，并等待可买数量减少。"""
 
-        def open_item(frame):
-            if self._on_page(frame, page):
+        def open_item(frame, current):
+            if current == page:
                 targets = self._targets(frame, page)
                 if len(targets) == count:
                     self.click(*targets[0], after_sleep=1)
 
-        self._wait_purchase_dialog(True, open_item)
+        self._wait_page(self.PURCHASE, open_item)
         for frame in self.loop(10):
-            if frame is None or not self._coin(frame, True):
+            if frame is None or self._get_page(frame) != self.PURCHASE:
                 continue
             if self.find_one(F.shiny_maximum, frame=frame):
                 self.click(0.665, 0.628, after_sleep=1)
                 break
             self.click(0.762, 0.57, after_sleep=1)
-        self._wait_purchase_dialog(False)
+        self._wait_page(page)
         for frame in self.loop(10, raise_if_time_out=WaitFailedException(f"Unconfirmed purchase: {page}")):
-            if frame is not None and self._on_page(frame, page) and len(self._targets(frame, page)) < count:
+            if frame is not None and self._get_page(frame) == page and len(self._targets(frame, page)) < count:
                 return
 
     def _buy_page(self, page) -> None:
         """每次结算后重新扫描，避免沿用列表重排前的坐标。"""
         for _ in range(12):
             for frame in self.loop(2, raise_if_time_out=False):
-                if frame is not None and self._on_page(frame, page):
+                if frame is not None and self._get_page(frame) == page:
                     targets = self._targets(frame, page)
                     if targets:
                         break
@@ -131,8 +121,15 @@ class ShinyTreasureTask(BaseGameTask):
     def run(self):
         if not self.ui_ensure(page_home):
             raise TaskDisabledException()
+
+        def select_category(frame, current):
+            if current in self.CATEGORIES:
+                self.click(0.07, page / 1080, after_sleep=1)
+            elif current is None and (entry := self.find_one(F.shiny_entry, frame=frame)):
+                self.click_box(entry, after_sleep=1)
+
         for page in (self.CHARACTER, self.CARDS, self.KIBO):
-            self._select_category(page)
+            self._wait_page(page, select_category)
             self._buy_page(page)
         self._scroll_kibo()
         self._buy_page(self.KIBO)
@@ -141,7 +138,7 @@ class ShinyTreasureTask(BaseGameTask):
                 continue
             if self.find_one(F.shiny_entry, frame=frame):
                 break
-            if self._on_page(frame):
+            if self._get_page(frame) in self.CATEGORIES:
                 self.send_key("esc", after_sleep=1)
         if not self.ui_ensure(page_main):
             raise TaskDisabledException()
