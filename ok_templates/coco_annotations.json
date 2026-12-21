@@ -557,6 +557,30 @@
       "file_name": "shiny_48-26.png",
       "width": 1920,
       "height": 1080
+    },
+    {
+      "id": 101,
+      "file_name": "shiny_character.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 102,
+      "file_name": "shiny_cards.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 103,
+      "file_name": "shiny_kibo.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 104,
+      "file_name": "shiny_tail.png",
+      "width": 1920,
+      "height": 1080
     }
   ],
   "annotations": [
@@ -1716,6 +1740,84 @@
       ],
       "area": 1332.0,
       "iscrowd": 0
+    },
+    {
+      "id": 249,
+      "image_id": 103,
+      "category_id": 231,
+      "bbox": [
+        297.0,
+        110.0,
+        32.0,
+        30.0
+      ],
+      "area": 960.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 250,
+      "image_id": 104,
+      "category_id": 232,
+      "bbox": [
+        297.0,
+        845.0,
+        32.0,
+        30.0
+      ],
+      "area": 960.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 251,
+      "image_id": 101,
+      "category_id": 229,
+      "bbox": [
+        273.0,
+        175.0,
+        50.0,
+        50.0
+      ],
+      "area": 2500.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 252,
+      "image_id": 101,
+      "category_id": 233,
+      "bbox": [
+        297.0,
+        110.0,
+        32.0,
+        30.0
+      ],
+      "area": 960.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 253,
+      "image_id": 102,
+      "category_id": 230,
+      "bbox": [
+        355.0,
+        226.0,
+        94.0,
+        128.0
+      ],
+      "area": 12032.0,
+      "iscrowd": 0
+    },
+    {
+      "id": 254,
+      "image_id": 102,
+      "category_id": 234,
+      "bbox": [
+        297.0,
+        110.0,
+        32.0,
+        30.0
+      ],
+      "area": 960.0,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -2156,6 +2258,36 @@
     {
       "id": 228,
       "name": "shiny_maximum",
+      "supercategory": ""
+    },
+    {
+      "id": 229,
+      "name": "shiny_discount",
+      "supercategory": ""
+    },
+    {
+      "id": 230,
+      "name": "shiny_rainbow",
+      "supercategory": ""
+    },
+    {
+      "id": 231,
+      "name": "shiny_kibo",
+      "supercategory": ""
+    },
+    {
+      "id": 232,
+      "name": "shiny_tail",
+      "supercategory": ""
+    },
+    {
+      "id": 233,
+      "name": "shiny_character",
+      "supercategory": ""
+    },
+    {
+      "id": 234,
+      "name": "shiny_cards",
       "supercategory": ""
     }
   ]
