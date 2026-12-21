@@ -16,26 +16,27 @@ class TestShinyTreasure(unittest.TestCase):
     def test_submit_once_even_if_dialog_remains(self):
         task = self.task
         task.loop = Mock(
-            return_value=iter([None, "unknown", "other", "shop", "min", "max", "max", "sold", "sold", "sold"])
+            return_value=iter([None, "unknown", "other", "shop", "min", "max", "max", "reward", "sold", "sold", "sold"])
         )
         task.box_of_screen = Mock()
-        task.active_time = Mock(side_effect=[0, 2])
+        task.active_time = Mock(side_effect=[0, 0, 0, 1, 1, 3])
         pages = {
             "unknown": None,
+            "reward": None,
             "other": task.GIFT,
             "shop": task.CARDS,
             "min": task.PURCHASE,
-            "max": task.PURCHASE,
+            "max": task.PURCHASE_MAX,
             "sold": task.CARDS,
         }
         task._get_page = Mock(side_effect=pages.__getitem__)
+        task.handle_claim_popup = Mock(side_effect=lambda frame: frame == "reward")
+        task.sleep = Mock()
         task.find_one = Mock(
             side_effect=lambda feature, **kw: (
                 feature
                 in {
                     "shop": (F.shiny_rainbow,),
-                    "min": (),
-                    "max": (F.shiny_maximum,),
                     "sold": (F.shiny_rainbow, F.shiny_sold),
                 }[kw["frame"]]
             )
@@ -43,23 +44,25 @@ class TestShinyTreasure(unittest.TestCase):
         task.click_box = Mock()
         task.click = Mock()
         task._buy_page(task.CARDS, F.shiny_rainbow)
+        task.handle_claim_popup.assert_called_with("reward")
+        task.sleep.assert_called_once_with(1)
         task.click_box.assert_called_once()
         self.assertEqual(task.click.call_count, 2)
         task.click.assert_called_with(0.665, 0.628, after_sleep=1)
 
     def test_discount_resets_idle_timeout(self):
         task = self.task
-        task.executor.method.width = 1920
-        task.executor.method.height = 1080
         task.box_of_screen = Mock()
         task.loop = Mock(return_value=iter(range(5)))
-        task._get_page = Mock(return_value=task.KIBO)
-        task.find_one = Mock(side_effect=[None, Box(273, 175, 50, 50), None, None])
+        task.handle_claim_popup = Mock(return_value=False)
+        task._get_page = Mock(side_effect=[task.KIBO, task.KIBO, None, None])
+        badge = Box(273, 175, 50, 50)
+        task.find_one = Mock(side_effect=[None, badge])
         task.active_time = Mock(side_effect=[0, 3, 5])
-        task.click = Mock()
+        task.click_box = Mock()
         task._buy_page(task.KIBO, F.shiny_discount)
-        task.click.assert_called_once()
-        self.assertEqual(task.find_one.call_count, 4)
+        task.click_box.assert_called_once_with(badge, after_sleep=1)
+        self.assertEqual(task._get_page.call_count, 4)
 
     def test_shop_frames(self):
         features = FeatureSet(
@@ -101,7 +104,13 @@ class TestShinyTreasure(unittest.TestCase):
             self.assertEqual(len(targets), count, page)
             if page == task.CARDS:
                 self.assertLess(targets[0].center()[0], 500)
-        self.assertEqual(task._get_page(cv2.imread("ok_templates/shiny_48-26.png")), task.PURCHASE)
+        self.assertEqual(task._get_page(cv2.imread("ok_templates/shiny_48-26.png")), task.PURCHASE_MAX)
+
+    def test_dialog_before_max(self):
+        task = self.task
+        task.box_of_screen = Mock()
+        task.find_one = Mock(side_effect=lambda feature, **kw: feature == F.shiny_coin)
+        self.assertEqual(task._get_page("dialog"), task.PURCHASE)
 
     def test_category_positions(self):
         task = self.task
@@ -110,5 +119,5 @@ class TestShinyTreasure(unittest.TestCase):
         for y, expected in zip((250, 362, 474, 586, 698, 300), (*task.CATEGORIES, None), strict=True):
             selected = Mock()
             selected.center.return_value = (180, round(y * 1440 / 1080))
-            task.find_one = Mock(side_effect=[None, selected])
+            task.find_one = Mock(side_effect=[None, None, selected])
             self.assertEqual(task._get_page("frame"), expected)

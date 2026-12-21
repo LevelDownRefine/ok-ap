@@ -15,6 +15,7 @@ class ShinyTreasureTask(BaseGameTask):
 
     CHARACTER, CARDS, KIBO, TREASURE, GIFT = CATEGORIES = (222, 334, 446, 558, 670)
     PURCHASE = -1
+    PURCHASE_MAX = -2
     DIALOG_COIN = (0.885, 0.01, 0.922, 0.074)
 
     def __init__(self, *args, **kwargs):
@@ -25,6 +26,8 @@ class ShinyTreasureTask(BaseGameTask):
 
     def _get_page(self, frame) -> int | None:
         """优先识别购买弹窗，再按左栏光圈位置识别分类。未识别时返回 None。"""
+        if self.find_one(F.shiny_maximum, frame=frame):
+            return self.PURCHASE_MAX
         if self.find_one(F.shiny_coin, box=self.box_of_screen(*self.DIALOG_COIN), frame=frame):
             return self.PURCHASE
         area = self.box_of_screen(0.049, 232 / 1080, 0.092, 716 / 1080)
@@ -40,7 +43,7 @@ class ShinyTreasureTask(BaseGameTask):
         """等待目标分类或购买弹窗出现。
 
         Args:
-            target: 目标分类或 PURCHASE。
+            target: 目标分类或购买弹窗状态。
             pre_action: 未到达时执行的操作，接收当前帧和识别到的页面。
         """
         for frame in self.loop(10):
@@ -63,36 +66,28 @@ class ShinyTreasureTask(BaseGameTask):
         idle_since = None
         pending = False
         for frame in self.loop(40):
-            if frame is None:
-                continue
-            current = self._get_page(frame)
-            if current == self.PURCHASE and pending:
-                if self.find_one(F.shiny_maximum, frame=frame):
-                    self.click(0.665, 0.628, after_sleep=1)
-                    pending = False
-                else:
-                    self.click(0.762, 0.57, after_sleep=1)
-            if current != page:
-                continue
-
-            item = self.find_one(feature, box=area, frame=frame)
-            if item and feature == F.shiny_rainbow and self.find_one(F.shiny_sold, box=item, frame=frame):
-                item = None
-            if not item:
+            current = self._get_page(frame) if frame is not None else None
+            if pending and current == self.PURCHASE_MAX:
+                self.click(0.665, 0.628, after_sleep=1)
+                pending = False
+            elif pending and current == self.PURCHASE:
+                self.click(0.762, 0.57, after_sleep=1)
+            elif (
+                current == page
+                and (item := self.find_one(feature, box=area, frame=frame))
+                and (feature != F.shiny_rainbow or not self.find_one(F.shiny_sold, box=item, frame=frame))
+            ):
+                self.click_box(item, after_sleep=1)
+                pending = True
+            elif current is None and frame is not None and self.handle_claim_popup(frame):
+                self.sleep(1)
+            else:
                 if idle_since is None:
                     idle_since = self.active_time()
                 elif self.active_time() - idle_since >= 2:
                     return
                 continue
-
             idle_since = None
-            pending = True
-            if feature == F.shiny_discount:
-                # 折扣标记位于左上角，点击商品图标中心。
-                x, y = item.center()
-                self.click(x / self.width + 104 / 1920, y / self.height + 91 / 1080, after_sleep=1)
-            else:
-                self.click_box(item, after_sleep=1)
 
     def run(self):
         if not self.ui_ensure(page_home):
