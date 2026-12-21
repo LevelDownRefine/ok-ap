@@ -12,6 +12,9 @@ from src.tasks.onetime.shiny_treasure_task import F, ShinyTreasureTask
 class TestShinyTreasure(unittest.TestCase):
     def setUp(self):
         self.task = ShinyTreasureTask(Mock(), Mock(tr=lambda text: text))
+        self.task.is_loading_screen = Mock(return_value=False)
+        self.sleep = Mock()
+        self.task.sleep = self.sleep
 
     def test_retry_purchase_while_max_dialog_remains(self):
         task = self.task
@@ -19,7 +22,7 @@ class TestShinyTreasure(unittest.TestCase):
             return_value=iter([None, "unknown", "other", "shop", "min", "max", "max", "reward", "sold", "sold", "sold"])
         )
         task.box_of_screen = Mock()
-        task.active_time = Mock(side_effect=[0, 0, 0, 1, 1, 3])
+        task.active_time = Mock(side_effect=[0, 0, 1, 1, 3])
         pages = {
             "unknown": None,
             "reward": None,
@@ -31,20 +34,19 @@ class TestShinyTreasure(unittest.TestCase):
         }
         task._get_page = Mock(side_effect=pages.__getitem__)
         task.handle_claim_popup = Mock(side_effect=lambda frame: frame == "reward")
-        task.sleep = Mock()
         task._find_item = Mock(side_effect=lambda frame, features: frame == "shop")
         task.click_box = Mock()
         task.click = Mock()
         task._buy_page(task.CARDS, [F.shiny_discount, F.shiny_rainbow])
-        task.handle_claim_popup.assert_called_with("reward")
-        task.sleep.assert_called_once_with(1)
+        task.handle_claim_popup.assert_any_call("reward")
+        self.sleep.assert_called_with(0.2)
         task.click_box.assert_called_once()
         self.assertEqual(
             task.click.call_args_list,
             [
-                call(0.762, 0.57, after_sleep=1),
-                call(0.665, 0.628, after_sleep=1),
-                call(0.665, 0.628, after_sleep=1),
+                call(0.762, 0.57),
+                call(0.665, 0.628),
+                call(0.665, 0.628),
             ],
         )
 
@@ -59,8 +61,19 @@ class TestShinyTreasure(unittest.TestCase):
         task.active_time = Mock(side_effect=[0, 3, 5])
         task.click_box = Mock()
         task._buy_page(task.KIBO, [F.shiny_discount])
-        task.click_box.assert_called_once_with(badge, after_sleep=1)
+        task.click_box.assert_called_once_with(badge)
         self.assertEqual(task._get_page.call_count, 4)
+
+    def test_missing_and_loading_frames_reset_idle(self):
+        task = self.task
+        task.loop = Mock(return_value=iter(["empty", None, "empty", "loading", "empty", "empty"]))
+        task.is_loading_screen = Mock(side_effect=lambda frame: frame == "loading")
+        task._get_page = Mock(return_value=None)
+        task.handle_claim_popup = Mock(return_value=False)
+        task.active_time = Mock(side_effect=[0, 3, 6, 8])
+        task._buy_page(task.KIBO, [F.shiny_discount])
+        self.assertEqual(task.handle_claim_popup.call_args_list, [call("empty")] * 4)
+        self.assertEqual(self.sleep.call_args_list, [call(0.2)] * 3)
 
     def test_wait_page(self):
         task = self.task

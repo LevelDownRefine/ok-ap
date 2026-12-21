@@ -72,22 +72,26 @@ class ShinyTreasureTask(BaseGameTask):
         """
         idle_since = None
         for frame in self.loop(40):
-            current = self._get_page(frame) if frame is not None else None
-            if current == self.PURCHASE_MAX:
-                self.click(0.665, 0.628, after_sleep=1)
-            elif current == self.PURCHASE:
-                self.click(0.762, 0.57, after_sleep=1)
-            elif current == page and (item := self._find_item(frame, features)):
-                self.click_box(item, after_sleep=1)
-            elif current is None and frame is not None and self.handle_claim_popup(frame):
-                self.sleep(1)
-            else:
-                if idle_since is None:
-                    idle_since = self.active_time()
-                elif self.active_time() - idle_since >= 2:
-                    return
+            if frame is None or self.is_loading_screen(frame):
+                idle_since = None
                 continue
-            idle_since = None
+            current = self._get_page(frame)
+            if current == self.PURCHASE_MAX:
+                idle_since = None
+                self.click(0.665, 0.628)
+            elif current == self.PURCHASE:
+                idle_since = None
+                self.click(0.762, 0.57)
+            elif current == page and (item := self._find_item(frame, features)):
+                idle_since = None
+                self.click_box(item)
+            elif self.handle_claim_popup(frame):
+                idle_since = None
+            elif idle_since is None:
+                idle_since = self.active_time()
+            elif self.active_time() - idle_since >= 2:
+                return
+            self.sleep(0.2)
 
     def run(self):
         if not self.ui_ensure(page_home):
