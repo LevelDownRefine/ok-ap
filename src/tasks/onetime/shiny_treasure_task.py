@@ -43,15 +43,13 @@ class ShinyTreasureTask(BaseGameTask):
             if pre_action and self._coin(frame, not opened):
                 pre_action(frame)
 
-    def _on_page(self, frame, page):
-        """按左侧选中光圈确认商店分类。"""
-        y = page
-        area = self.box_of_screen(0.049, (y + 10) / 1080, 0.092, (y + 46) / 1080)
-        return (
-            self._coin(frame, False)
-            and self.find_one(F.shiny_logo, frame=frame)
-            and self.find_one(F.shiny_selected, box=area, frame=frame)
-        )
+    def _on_page(self, frame, page=None):
+        """用金币和选中光圈确认商店列表，可指定目标分类。"""
+        if not self._coin(frame, False):
+            return False
+        top, bottom = (page + 10, page + 46) if page is not None else (232, 716)
+        area = self.box_of_screen(0.049, top / 1080, 0.092, bottom / 1080)
+        return bool(self.find_one(F.shiny_selected, box=area, frame=frame))
 
     def _select_category(self, page) -> None:
         """点击分类直到对应光圈亮起。"""
@@ -60,7 +58,7 @@ class ShinyTreasureTask(BaseGameTask):
                 continue
             if self._on_page(frame, page):
                 return
-            if self.find_one(F.shiny_logo, frame=frame) and self._coin(frame, False):
+            if self._on_page(frame):
                 self.click(0.07, page / 1080, after_sleep=1)
             elif entry := self.find_one(F.shiny_entry, frame=frame):
                 self.click_box(entry, after_sleep=1)
@@ -143,7 +141,7 @@ class ShinyTreasureTask(BaseGameTask):
                 continue
             if self.find_one(F.shiny_entry, frame=frame):
                 break
-            if self.find_one(F.shiny_logo, frame=frame):
+            if self._on_page(frame):
                 self.send_key("esc", after_sleep=1)
         if not self.ui_ensure(page_main):
             raise TaskDisabledException()

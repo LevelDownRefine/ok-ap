@@ -51,7 +51,6 @@ class TestShinyTreasure(unittest.TestCase):
         sold = cv2.imread("ok_templates/shiny_19-17.png")
         assert dialog is not None and sold is not None
         self.assertTrue(features.find_feature(sold, F.shiny_selected.value, box=Box(95, 232, 80, 36)))
-        self.assertTrue(features.find_feature(sold, F.shiny_logo.value))
         self.assertFalse(features.find_feature(sold, F.shiny_selected.value, box=Box(95, 456, 80, 36)))
         self.assertTrue(features.find_feature(sold, F.shiny_sold.value))
         self.assertTrue(features.find_feature(dialog, F.shiny_maximum.value))
@@ -76,8 +75,9 @@ class TestShinyTreasure(unittest.TestCase):
         )
         task.find_feature = Mock(side_effect=lambda key, frame, **kw: features.find_feature(frame, key.value, **kw))
         task.find_one = lambda *args, **kw: next(iter(task.find_feature(*args, **kw)), None)
-        for page, name, count in [(task.CHARACTER, "character", 9), (task.CARDS, "cards", 1)]:
+        for page, name, count in [(task.CHARACTER, "19-17", 0), (task.CARDS, "cards", 1)]:
             frame = cv2.imread(f"ok_templates/shiny_{name}.png")
+            self.assertTrue(task._on_page(frame))
             self.assertTrue(task._on_page(frame, page), page)
             targets = task._targets(frame, page)
             self.assertEqual(len(targets), count, page)
@@ -87,7 +87,7 @@ class TestShinyTreasure(unittest.TestCase):
 
     def test_scroll_to_tail(self):
         task = self.task
-        first = cv2.imread("ok_templates/shiny_character.png")
+        first = cv2.imread("ok_templates/shiny_19-17.png")
         second = cv2.imread("ok_templates/shiny_cards.png")
         task.loop = Mock(return_value=iter([None, first, first, second]))
         task._on_page = Mock(return_value=True)

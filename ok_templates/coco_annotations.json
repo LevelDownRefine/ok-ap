@@ -559,12 +559,6 @@
       "height": 1080
     },
     {
-      "id": 101,
-      "file_name": "shiny_character.png",
-      "width": 1920,
-      "height": 1080
-    },
-    {
       "id": 102,
       "file_name": "shiny_cards.png",
       "width": 1920,
@@ -1717,21 +1711,8 @@
       "iscrowd": 0
     },
     {
-      "id": 246,
-      "image_id": 99,
-      "category_id": 226,
-      "bbox": [
-        49.0,
-        29.0,
-        36.0,
-        37.0
-      ],
-      "area": 1332.0,
-      "iscrowd": 0
-    },
-    {
       "id": 255,
-      "image_id": 101,
+      "image_id": 102,
       "category_id": 229,
       "bbox": [
         273.0,
@@ -2179,11 +2160,6 @@
     {
       "id": 225,
       "name": "shiny_sold",
-      "supercategory": ""
-    },
-    {
-      "id": 226,
-      "name": "shiny_logo",
       "supercategory": ""
     },
     {

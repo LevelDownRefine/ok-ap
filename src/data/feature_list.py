@@ -74,7 +74,6 @@ class FeatureList(str, Enum):
     shiny_coin = "shiny_coin"
     shiny_discount = "shiny_discount"
     shiny_entry = "shiny_entry"
-    shiny_logo = "shiny_logo"
     shiny_maximum = "shiny_maximum"
     shiny_rainbow = "shiny_rainbow"
     shiny_selected = "shiny_selected"
