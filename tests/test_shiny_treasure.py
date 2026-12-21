@@ -17,40 +17,34 @@ class TestShinyTreasure(unittest.TestCase):
         self.sleep = Mock()
         self.task.sleep = self.sleep
 
-    def test_retry_purchase_while_max_dialog_remains(self):
+    def test_stop_shopping_after_three_failed_purchases(self):
         task = self.task
+        task.ui_ensure = Mock(return_value=True)
+        task._wait_page = Mock()
         task.loop = Mock(
-            return_value=iter([None, "unknown", "other", "shop", "min", "max", "max", "reward", "sold", "sold", "sold"])
+            side_effect=[
+                iter(["shop", "max", "reward", "shop", "max", "max", "max", "max"]),
+                iter(["max", "shop", "home"]),
+            ]
         )
-        task.box_of_screen = Mock()
-        task.active_time = Mock(side_effect=[0, 0, 1, 1, 3])
-        pages = {
-            "unknown": None,
-            "reward": None,
-            "other": task.GIFT,
-            "shop": task.CARDS,
-            "min": task.PURCHASE,
-            "max": task.PURCHASE_MAX,
-            "sold": task.CARDS,
-        }
-        task._get_page = Mock(side_effect=pages.__getitem__)
+        task._get_page = Mock(
+            side_effect=lambda frame: {
+                "shop": task.CHARACTER,
+                "max": task.PURCHASE_MAX,
+                "reward": None,
+            }[frame]
+        )
         task.handle_claim_popup = Mock(side_effect=lambda frame: frame == "reward")
-        task._find_item = Mock(side_effect=lambda frame, features: frame == "shop")
+        task._find_item = Mock(return_value="badge")
+        task.find_one = Mock(side_effect=lambda feature, frame: frame == "home")
+        task.log_info = Mock()
         task.click_box = Mock()
         task.click = Mock()
-        task._buy_page(task.CARDS, [F.shiny_discount, F.shiny_rainbow])
-        task.loop.assert_called_once_with(120)
-        task.handle_claim_popup.assert_any_call("reward")
-        self.sleep.assert_called_with(0.2)
-        task.click_box.assert_called_once()
-        self.assertEqual(
-            task.click.call_args_list,
-            [
-                call(0.762, 0.57),
-                call(0.665, 0.628),
-                call(0.665, 0.628),
-            ],
-        )
+        task.send_key = Mock()
+        task._buy_shiny_treasures()
+        task._wait_page.assert_called_once_with(task.CHARACTER)
+        self.assertEqual(task.click.call_args_list, [call(0.665, 0.628, after_sleep=1)] * 4)
+        self.assertEqual(task.send_key.call_count, 2)
 
     def test_shop_targets(self):
         features = FeatureSet(

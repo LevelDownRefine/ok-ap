@@ -25,6 +25,7 @@ class HomeDailyTask(BaseGameTask):
     CHARACTER, CARDS, KIBO, TREASURE, GIFT = CATEGORIES = (222, 334, 446, 558, 670)
     PURCHASE = -1
     PURCHASE_MAX = -2
+    MAX_PURCHASE_ATTEMPTS = 3
 
     # ── 子任务参数（供 DailyFeature 接入日常时复用） ──
     # 账号覆盖存储挂的任务名；参数配置文件即 configs/<sub_task_config_name>.json，
@@ -136,35 +137,46 @@ class HomeDailyTask(BaseGameTask):
                 return item
         return None
 
-    def _buy_page(self, page: int, features: list[FeatureList]) -> None:
+    def _buy_page(self, page: int, features: list[FeatureList]) -> bool:
         """购买当前分类的可见商品，连续 2 秒未找到目标时结束。
 
         Args:
             page: 允许点击商品的分类。
             features: 首项为折扣标记，其余为该商品必须匹配的模板。
+
+        Returns:
+            当前分类完成时返回 True，购买重试耗尽时返回 False，停止后续采购。
         """
+        attempts = 0
         idle_since = None
         for frame in self.loop(120):
             if frame is None or self.is_loading_screen(frame):
                 idle_since = None
                 continue
             current = self._get_page(frame)
+            if current in (self.PURCHASE, self.PURCHASE_MAX) and attempts >= self.MAX_PURCHASE_ATTEMPTS:
+                self.log_info(f"闪亮奇珍：点击购买 {attempts} 次后弹窗仍在，可能余额不足，结束采购")
+                return False
             if current == self.PURCHASE_MAX:
                 idle_since = None
-                self.click(0.665, 0.628)
+                attempts += 1
+                self.click(0.665, 0.628, after_sleep=1)
             elif current == self.PURCHASE:
                 idle_since = None
                 self.click(0.762, 0.57)
             elif current == page and (item := self._find_item(frame, features)):
                 idle_since = None
+                attempts = 0
                 self.click_box(item)
             elif self.handle_claim_popup(frame):
+                attempts = 0
                 idle_since = None
             elif idle_since is None:
                 idle_since = self.active_time()
             elif self.active_time() - idle_since >= 2:
-                return
+                break
             self.sleep(0.2)
+        return True
 
     def _buy_shiny_treasures(self) -> None:
         """家园中枢 → 闪亮奇珍 → 角色养成 → 幻彩星结卡 → 奇波养成。"""
@@ -177,13 +189,14 @@ class HomeDailyTask(BaseGameTask):
             (self.KIBO, [FeatureList.shiny_discount]),
         ):
             self._wait_page(page)
-            self._buy_page(page, features)
+            if not self._buy_page(page, features):
+                break
         for frame in self.loop(10):
             if frame is None:
                 continue
             if self.find_one(FeatureList.shiny_entry, frame=frame):
                 break
-            if self._get_page(frame) in self.CATEGORIES:
+            if self._get_page(frame) is not None:
                 self.send_key("esc", after_sleep=1)
         if not self.ui_ensure(page_main):
             raise TaskDisabledException()
