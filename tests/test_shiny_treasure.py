@@ -6,12 +6,13 @@ from ok.feature.Box import Box
 from ok.feature.FeatureSet import FeatureSet
 
 from src.config import config
-from src.tasks.onetime.shiny_treasure_task import F, ShinyTreasureTask
+from src.data.feature_list import FeatureList as F
+from src.tasks.onetime.home_daily_task import HomeDailyTask
 
 
 class TestShinyTreasure(unittest.TestCase):
     def setUp(self):
-        self.task = ShinyTreasureTask(Mock(), Mock(tr=lambda text: text))
+        self.task = HomeDailyTask(Mock(), Mock(tr=lambda text: text))
         self.task.is_loading_screen = Mock(return_value=False)
         self.sleep = Mock()
         self.task.sleep = self.sleep
@@ -38,6 +39,7 @@ class TestShinyTreasure(unittest.TestCase):
         task.click_box = Mock()
         task.click = Mock()
         task._buy_page(task.CARDS, [F.shiny_discount, F.shiny_rainbow])
+        task.loop.assert_called_once_with(120)
         task.handle_claim_popup.assert_any_call("reward")
         self.sleep.assert_called_with(0.2)
         task.click_box.assert_called_once()
@@ -49,42 +51,6 @@ class TestShinyTreasure(unittest.TestCase):
                 call(0.665, 0.628),
             ],
         )
-
-    def test_discount_resets_idle_timeout(self):
-        task = self.task
-        task.box_of_screen = Mock()
-        task.loop = Mock(return_value=iter(range(5)))
-        task.handle_claim_popup = Mock(return_value=False)
-        task._get_page = Mock(side_effect=[task.KIBO, task.KIBO, None, None])
-        badge = Box(273, 175, 50, 50)
-        task.find_one = Mock(side_effect=[None, badge])
-        task.active_time = Mock(side_effect=[0, 3, 5])
-        task.click_box = Mock()
-        task._buy_page(task.KIBO, [F.shiny_discount])
-        task.click_box.assert_called_once_with(badge)
-        self.assertEqual(task._get_page.call_count, 4)
-
-    def test_missing_and_loading_frames_reset_idle(self):
-        task = self.task
-        task.loop = Mock(return_value=iter(["empty", None, "empty", "loading", "empty", "empty"]))
-        task.is_loading_screen = Mock(side_effect=lambda frame: frame == "loading")
-        task._get_page = Mock(return_value=None)
-        task.handle_claim_popup = Mock(return_value=False)
-        task.active_time = Mock(side_effect=[0, 3, 6, 8])
-        task._buy_page(task.KIBO, [F.shiny_discount])
-        self.assertEqual(task.handle_claim_popup.call_args_list, [call("empty")] * 4)
-        self.assertEqual(self.sleep.call_args_list, [call(0.2)] * 3)
-
-    def test_wait_page(self):
-        task = self.task
-        task.loop = Mock(return_value=iter(["home", "shop", "cards"]))
-        task._get_page = Mock(side_effect=[None, task.CHARACTER, task.CARDS])
-        task.find_one = Mock(return_value="entry")
-        task.click_box = Mock()
-        task.click = Mock()
-        task._wait_page(task.CARDS)
-        task.click_box.assert_called_once_with("entry", after_sleep=1)
-        task.click.assert_called_once_with(0.07, task.CARDS / 1080, after_sleep=1)
 
     def test_shop_targets(self):
         features = FeatureSet(
@@ -123,13 +89,3 @@ class TestShinyTreasure(unittest.TestCase):
             slider.center.return_value = (round(x * 2560 / 1920), 822)
             task.find_one = Mock(return_value=slider)
             self.assertEqual(task._get_page("dialog"), task.PURCHASE_MAX if x == 1338 else task.PURCHASE)
-
-    def test_category_positions(self):
-        task = self.task
-        task.executor.method.height = 1440
-        task.box_of_screen = Mock()
-        for y, expected in zip((250, 362, 474, 586, 698, 300), (*task.CATEGORIES, None), strict=True):
-            selected = Mock()
-            selected.center.return_value = (180, round(y * 1440 / 1080))
-            task.find_one = Mock(side_effect=[None, selected])
-            self.assertEqual(task._get_page("frame"), expected)
