@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 
 import cv2
 from ok.feature.Box import Box
@@ -13,7 +13,7 @@ class TestShinyTreasure(unittest.TestCase):
     def setUp(self):
         self.task = ShinyTreasureTask(Mock(), Mock(tr=lambda text: text))
 
-    def test_submit_once_even_if_dialog_remains(self):
+    def test_retry_purchase_while_max_dialog_remains(self):
         task = self.task
         task.loop = Mock(
             return_value=iter([None, "unknown", "other", "shop", "min", "max", "max", "reward", "sold", "sold", "sold"])
@@ -47,8 +47,14 @@ class TestShinyTreasure(unittest.TestCase):
         task.handle_claim_popup.assert_called_with("reward")
         task.sleep.assert_called_once_with(1)
         task.click_box.assert_called_once()
-        self.assertEqual(task.click.call_count, 2)
-        task.click.assert_called_with(0.665, 0.628, after_sleep=1)
+        self.assertEqual(
+            task.click.call_args_list,
+            [
+                call(0.762, 0.57, after_sleep=1),
+                call(0.665, 0.628, after_sleep=1),
+                call(0.665, 0.628, after_sleep=1),
+            ],
+        )
 
     def test_discount_resets_idle_timeout(self):
         task = self.task

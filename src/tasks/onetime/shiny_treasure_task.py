@@ -64,13 +64,11 @@ class ShinyTreasureTask(BaseGameTask):
         """
         area = self.box_of_screen(0.13, 0.09, 0.94, 0.80)
         idle_since = None
-        pending = False
         for frame in self.loop(40):
             current = self._get_page(frame) if frame is not None else None
-            if pending and current == self.PURCHASE_MAX:
+            if current == self.PURCHASE_MAX:
                 self.click(0.665, 0.628, after_sleep=1)
-                pending = False
-            elif pending and current == self.PURCHASE:
+            elif current == self.PURCHASE:
                 self.click(0.762, 0.57, after_sleep=1)
             elif (
                 current == page
@@ -78,7 +76,6 @@ class ShinyTreasureTask(BaseGameTask):
                 and (feature != F.shiny_rainbow or not self.find_one(F.shiny_sold, box=item, frame=frame))
             ):
                 self.click_box(item, after_sleep=1)
-                pending = True
             elif current is None and frame is not None and self.handle_claim_popup(frame):
                 self.sleep(1)
             else:
