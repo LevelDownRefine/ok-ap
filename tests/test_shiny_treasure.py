@@ -32,18 +32,10 @@ class TestShinyTreasure(unittest.TestCase):
         task._get_page = Mock(side_effect=pages.__getitem__)
         task.handle_claim_popup = Mock(side_effect=lambda frame: frame == "reward")
         task.sleep = Mock()
-        task.find_one = Mock(
-            side_effect=lambda feature, **kw: (
-                feature
-                in {
-                    "shop": (F.shiny_rainbow,),
-                    "sold": (F.shiny_rainbow, F.shiny_sold),
-                }[kw["frame"]]
-            )
-        )
+        task._find_item = Mock(side_effect=lambda frame, features: frame == "shop")
         task.click_box = Mock()
         task.click = Mock()
-        task._buy_page(task.CARDS, F.shiny_rainbow)
+        task._buy_page(task.CARDS, [F.shiny_discount, F.shiny_rainbow])
         task.handle_claim_popup.assert_called_with("reward")
         task.sleep.assert_called_once_with(1)
         task.click_box.assert_called_once()
@@ -66,27 +58,20 @@ class TestShinyTreasure(unittest.TestCase):
         task.find_one = Mock(side_effect=[None, badge])
         task.active_time = Mock(side_effect=[0, 3, 5])
         task.click_box = Mock()
-        task._buy_page(task.KIBO, F.shiny_discount)
+        task._buy_page(task.KIBO, [F.shiny_discount])
         task.click_box.assert_called_once_with(badge, after_sleep=1)
         self.assertEqual(task._get_page.call_count, 4)
 
-    def test_shop_frames(self):
-        features = FeatureSet(
-            debug=False, coco_json="ok_templates/coco_annotations.json", **config["template_matching"]
-        )
-        dialog = cv2.imread("ok_templates/shiny_48-26.png")
-        sold = cv2.imread("ok_templates/shiny_19-17.png")
-        assert dialog is not None and sold is not None
-        self.assertTrue(features.find_feature(sold, F.shiny_selected.value, box=Box(95, 232, 80, 36)))
-        self.assertFalse(features.find_feature(sold, F.shiny_selected.value, box=Box(95, 456, 80, 36)))
-        self.assertTrue(features.find_feature(sold, F.shiny_sold.value))
-        self.assertTrue(features.find_feature(dialog, F.shiny_maximum.value))
-        self.assertFalse(features.find_feature(sold, F.shiny_maximum.value))
-        for frame, opened in [(sold, False), (dialog, True)]:
-            self.assertEqual(bool(features.find_feature(frame, F.shiny_coin.value, box=Box(1700, 10, 70, 70))), opened)
-            self.assertEqual(
-                bool(features.find_feature(frame, F.shiny_coin.value, box=Box(1620, 10, 70, 70))), not opened
-            )
+    def test_wait_page(self):
+        task = self.task
+        task.loop = Mock(return_value=iter(["home", "shop", "cards"]))
+        task._get_page = Mock(side_effect=[None, task.CHARACTER, task.CARDS])
+        task.find_one = Mock(return_value="entry")
+        task.click_box = Mock()
+        task.click = Mock()
+        task._wait_page(task.CARDS)
+        task.click_box.assert_called_once_with("entry", after_sleep=1)
+        task.click.assert_called_once_with(0.07, task.CARDS / 1080, after_sleep=1)
 
     def test_shop_targets(self):
         features = FeatureSet(
@@ -102,21 +87,29 @@ class TestShinyTreasure(unittest.TestCase):
         )
         task.find_feature = Mock(side_effect=lambda key, frame, **kw: features.find_feature(frame, key.value, **kw))
         task.find_one = lambda *args, **kw: next(iter(task.find_feature(*args, **kw)), None)
-        for page, name, count in [(task.CHARACTER, "19-17", 0), (task.CARDS, "cards", 1)]:
-            frame = cv2.imread(f"ok_templates/shiny_{name}.png")
-            self.assertEqual(task._get_page(frame), page)
-            feature = F.shiny_rainbow if page == task.CARDS else F.shiny_discount
-            targets = task.find_feature(feature, frame=frame, box=task.box_of_screen(0.13, 0.09, 0.94, 0.80))
-            self.assertEqual(len(targets), count, page)
-            if page == task.CARDS:
-                self.assertLess(targets[0].center()[0], 500)
+        sold = cv2.imread("ok_templates/shiny_19-17.png")
+        cards = cv2.imread("ok_templates/shiny_cards.png")
+        assert cards is not None and sold is not None
+        self.assertEqual(task._get_page(sold), task.CHARACTER)
+        self.assertIsNone(task._find_item(sold, [F.shiny_discount]))
+        self.assertEqual(task._get_page(cards), task.CARDS)
+        required = [F.shiny_discount, F.shiny_rainbow]
+        badge = task._find_item(cards, required)
+        self.assertLess(badge.center()[0], 350)
+        # 移除幻彩卡的折扣标记，其他卡的折扣不能触发购买。
+        cards[170:230, 270:328] = 0
+        self.assertIsNone(task._find_item(cards, required))
         self.assertEqual(task._get_page(cv2.imread("ok_templates/shiny_48-26.png")), task.PURCHASE_MAX)
 
-    def test_dialog_before_max(self):
+    def test_slider_positions(self):
         task = self.task
+        task.executor.method.width = 2560
         task.box_of_screen = Mock()
-        task.find_one = Mock(side_effect=lambda feature, **kw: feature == F.shiny_coin)
-        self.assertEqual(task._get_page("dialog"), task.PURCHASE)
+        for x in (1125, 1230, 1338):
+            slider = Mock()
+            slider.center.return_value = (round(x * 2560 / 1920), 822)
+            task.find_one = Mock(return_value=slider)
+            self.assertEqual(task._get_page("dialog"), task.PURCHASE_MAX if x == 1338 else task.PURCHASE)
 
     def test_category_positions(self):
         task = self.task
@@ -125,5 +118,5 @@ class TestShinyTreasure(unittest.TestCase):
         for y, expected in zip((250, 362, 474, 586, 698, 300), (*task.CATEGORIES, None), strict=True):
             selected = Mock()
             selected.center.return_value = (180, round(y * 1440 / 1080))
-            task.find_one = Mock(side_effect=[None, None, selected])
+            task.find_one = Mock(side_effect=[None, selected])
             self.assertEqual(task._get_page("frame"), expected)
