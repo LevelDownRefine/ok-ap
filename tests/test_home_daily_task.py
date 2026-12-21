@@ -76,7 +76,7 @@ class TestHomeDailyFlow(unittest.TestCase):
     def test_incubation_replaces_claim_only_visit_before_shop(self):
         self.shop.run = self.steps.buy
         self.home._add_seeds = self.steps.add_seeds
-        self.home._buy_shiny_treasures = self.steps.shiny
+        self.enterContext(patch("src.tasks.onetime.home_daily_task.ShinyTreasureShop.run", self.steps.shiny))
         self.home.config.update({"自动孵蛋": True, "自动买种子": True, "自动添加种子": True, "闪亮奇珍": True})
         self.home.run()
         self.assertEqual(
