@@ -36,11 +36,12 @@ class CloudBuildingTests(unittest.TestCase):
             yield self.last
             yield "opened"
 
+        self.task.is_loading_screen.return_value = False
         self.task.loop.return_value = frames()
-        self.nav.list_ready = Mock(side_effect=lambda frame: frame is self.last)
+        self.nav.list_ready = Mock(side_effect=lambda frame: frame is self.last or self._now == 6)
         self.nav.on_building = Mock(side_effect=lambda frame, _: isinstance(frame, str))
         self.nav.cards = Mock(return_value={0: fresh})
-        with patch("src.home.buildings.raid_notice_visible", side_effect=lambda frame: frame is self.first):
+        with patch("src.home.raid_notice.raid_notice_visible", side_effect=lambda frame: frame is self.first):
             self.nav.open(HomeBuilding.HATCH_STATION, target)
         self.nav.cards.assert_called_once_with(HomeBuilding.HATCH_STATION, self.last)
         self.task.click_box.assert_called_once_with(fresh, after_sleep=0.6)
