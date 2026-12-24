@@ -7,9 +7,9 @@ from ok import WaitFailedException
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList as F
 from src.data.page import page_claim_popup
-from src.home.raid_notice import RaidNoticeLoop
 from src.icons import Icons
 from src.image import seed_shop as shop
+from src.image.raid_notice import raid_notice_visible
 from src.image.stability import hamming_distance, perceptual_hash
 from src.interaction.key import hold_key
 
@@ -33,6 +33,7 @@ class SeedShopTask(BaseGameTask):
     uses_home = True
     sub_task_config_name = "SeedShopTask"
     sub_task_default_config = dict.fromkeys(SEEDS, False)
+    NOTICE_GRACE_SECONDS = 90
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -151,7 +152,27 @@ class SeedShopTask(BaseGameTask):
 
     def _batch_frames(self, time_out):
         """通知会遮住第二排的图标和限购条。只在小铺内为遮挡留出额外时间。"""
-        return RaidNoticeLoop(self, time_out).frames(self._shop_visible)
+        deadline = self.active_time() + time_out
+        waiting = False
+        for frame in self.loop(time_out=time_out + self.NOTICE_GRACE_SECONDS, raise_if_time_out=False):
+            now = self.active_time()
+            if now >= deadline:
+                return
+            if frame is None or self.is_loading_screen(frame):
+                yield None, now, False
+                continue
+            blocked = raid_notice_visible(frame) and self._shop_visible(frame)
+            if blocked:
+                if not waiting:
+                    self.logger.info("自动买种子：危机讨伐通知遮住商品，等待通知消失后重新核对")
+                deadline = now + time_out
+            waiting = blocked
+            # 保留原帧，付款后即使通知还在也要优先识别到账弹窗。
+            yield frame, now, blocked
+            if blocked:
+                self.sleep(0.2)
+        if waiting:
+            self.logger.warning("自动买种子：危机讨伐通知持续遮挡商品，等待超时")
 
     def _prepare_batch(self):
         previous = None

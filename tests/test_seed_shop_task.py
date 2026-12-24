@@ -10,7 +10,6 @@ from ok.feature.FeatureSet import FeatureSet
 from src.config import config
 from src.core.i18n import ensure_mo_compiled, mo_path_for, read_mo
 from src.data.lang import SUPPORTED_LOCALES, get_lang_accessor
-from src.home.raid_notice import NOTICE_GRACE_SECONDS
 from src.image import seed_shop as shop
 from src.tasks.onetime.seed_shop_task import SEEDS, SeedShopTask
 
@@ -287,7 +286,7 @@ class SeedShopTests(unittest.TestCase):
 
     def test_notice_never_toggles_batch_and_only_extends_timeout_in_shop(self):
         off = paste(self.empty.copy(), "reordered", 90, 250)
-        for frame, limit in ((off, 15 + NOTICE_GRACE_SECONDS), (np.zeros_like(off), 15)):
+        for frame, limit in ((off, 15 + self.task.NOTICE_GRACE_SECONDS), (np.zeros_like(off), 15)):
             with self.subTest(limit=limit):
                 self.walk_frames(*([self.with_notice(frame)] * (2 * limit)))
                 with self.assertRaises(WaitFailedException):

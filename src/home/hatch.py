@@ -7,7 +7,6 @@ from src.data.feature_list import FeatureList
 from src.data.home_buildings import HomeBuilding
 from src.data.page import page_home, page_main
 from src.home.buildings import BuildingNavigator
-from src.home.raid_notice import RaidNoticeLoop
 from src.image.button_detector import ButtonThresholds
 from src.image.raid_notice import raid_notice_visible
 
@@ -82,8 +81,12 @@ class HatchCollector:
         closing_result = False
         returning = False
         retry_at = 0.0
-        phases = RaidNoticeLoop(self.task, 10, grace=35)
-        for frame, now, blocked in phases.frames(self.nav.queue_visible, include_deadline=True):
+        # 每个阶段沿用 10 秒超时。通知可能持续数十秒，等待其消失也受单次领取总时限约束。
+        phase_start = self.task.active_time()
+        for frame in self.task.loop(45, raise_if_time_out=False):
+            now = self.task.active_time()
+            if now - phase_start > 10:
+                break
             if frame is None:
                 empty_since = None
                 continue
@@ -91,7 +94,7 @@ class HatchCollector:
             if self.task.find_one(FeatureList.home_hatch_result, frame=frame):
                 if not closing_result:
                     closing_result = True
-                    phases.reset(now)
+                    phase_start = now
                     retry_at = now
                 if now >= retry_at:
                     self.task.click(0.5, 0.93, after_sleep=0)
@@ -104,8 +107,7 @@ class HatchCollector:
                     if not returning:
                         self.task.logger.warning("孵化领取：误入危机讨伐，返回孵化柱")
                         returning = True
-                        phases.reset(now)
-                        retry_at = now
+                        phase_start = retry_at = now
                     if now >= retry_at:
                         self.task.send_key("esc", after_sleep=0)
                         retry_at = now + 1
@@ -118,8 +120,10 @@ class HatchCollector:
 
             if closing_result:
                 return True
-            if blocked:
+            if self._notice_visible(frame):
                 empty_since = None
+                phase_start = now
+                self.task.sleep(0.2)
                 continue
 
             if now < retry_at:
@@ -131,7 +135,7 @@ class HatchCollector:
                 if not attempts:
                     # 重试只在同一格重新找篮子，避免结果动画出现前抢点另一格。
                     area = basket.scale(1.5)
-                    phases.reset(now)
+                    phase_start = now
                 attempts += 1
                 returning = False
                 self.task.logger.info(f"孵化领取：第 {index} 次领取，尝试 {attempts}")
