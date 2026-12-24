@@ -42,6 +42,7 @@ class CloudBuildingTests(unittest.TestCase):
         self.nav.cards = Mock(return_value={0: fresh})
         with patch("src.home.buildings.raid_notice_visible", side_effect=lambda frame: frame is self.first):
             self.nav.open(HomeBuilding.HATCH_STATION, target)
+        self.task.loop.assert_called_once_with(100, raise_if_time_out=False)
         self.nav.cards.assert_called_once_with(HomeBuilding.HATCH_STATION, self.last)
         self.task.click_box.assert_called_once_with(fresh, after_sleep=0.6)
 
