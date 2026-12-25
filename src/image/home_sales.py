@@ -157,6 +157,16 @@ def unchanged_icons(image, original) -> bool:
     return all(cv2.absdiff(a, b).mean() < 5 for a, b in zip(current, original, strict=True))
 
 
+def cart_total(image):
+    """按橙色数字定位右对齐的预计收入，避开日文标题末字和下方的装饰线。"""
+    area = image[180:234, 1531:1782]
+    digits = cv2.inRange(area[12:41], (0, 60, 180), (105, 180, 255))
+    left, _, width, _ = cv2.boundingRect(digits)
+    if not width:
+        return None
+    return area[:, max(0, left - 10) :]
+
+
 def cart_numbers(image, items: tuple[int, ...]) -> list | None:
     """逐格核对右栏的图标、星级和数量条。未请求的格子也必须为空。"""
     numbers = []

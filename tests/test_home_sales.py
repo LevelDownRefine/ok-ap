@@ -247,6 +247,17 @@ class HomeSalesTests(_Storage):
         self.assertEqual(_weekly(self.task, self.empty), (0, 10000000))
         self.assertEqual(_weekly(self.task, self.done), (25, 10000000))
 
+    def test_empty_cart_ignores_title_but_requires_the_entire_total(self):
+        empty = _layer(self.maximum, "zero_jp", 1531, 180)
+        self.assertTrue(_cart(self.task, empty, {}, 0))
+        # 装箱动画期间格子和总价可能分帧刷新。12180 的末位也是 0。
+        stale = empty.copy()
+        stale[180:234, 1531:1782] = self.max_pair[180:234, 1531:1782]
+        self.assertFalse(_cart(self.task, stale, {}, 0))
+        self.assertFalse(_cart(self.task, stale, {}, 180))
+        empty[180:234, 1531:1782] = 220
+        self.assertFalse(_cart(self.task, empty, {}, 0))
+
     def test_all_market_groups_require_three_exact_tags_in_any_order(self):
         for event in MARKET_EVENTS.values():
             image = self.journal.copy()

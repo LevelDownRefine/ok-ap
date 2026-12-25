@@ -79,8 +79,11 @@ def _cart(task, image, items, amount) -> bool:
     numbers = view.cart_numbers(image, tuple(items))
     if numbers is None:
         return False
+    income = view.cart_total(image)
+    if income is None:
+        return False
     # 右栏总价和逐格数量同时成立，不能仅凭“放入”按钮消失判定成功。
-    total, *counts = recognize(task, [image[180:234, 1531:1782], *numbers])
+    total, *counts = recognize(task, [income, *numbers])
     return total == str(amount) and counts == [str(n) for n in items.values()]
 
 
