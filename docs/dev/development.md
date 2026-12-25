@@ -30,7 +30,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/core/local_meta.py` | 路线与战斗方案共用的静态名称读取、临时 Python 包加载和清理 |
 | `src/account/` | `store.py` 管理账号注册表与配置覆盖，`context.py` 生成账号快照，`override_mixin.py` 将快照绑定到当前执行的任务，`login.py` 负责游戏登录页的账号切换和核对 |
 | `src/char/` | 角色身份、专属动作 `BaseChar.do_perform()` 和切入条件 |
-| `src/combat/` | `meta.py` 提供默认战斗方案，`registry.py` 管理本地方案、选择与元数据校验。`Combat` 校验实机队伍，管理战斗生命周期和切人。`CombatState` 保存全队状态，`BaseScheduler` 定义调度接口，`DefaultScheduler` 决定默认行动和轮换，`TeamManager` 与 `CharFactory` 识别和实例化队员 |
+| `src/combat/` | `meta.py` 提供默认战斗方案，`registry.py` 管理本地方案、优先级列表与元数据校验。`Combat` 按优先级依次匹配实机队伍，管理战斗生命周期和切人。`CombatState` 保存全队状态，`BaseScheduler` 定义调度接口，`DefaultScheduler` 决定默认行动和轮换，`TeamManager` 与 `CharFactory` 识别和实例化队员 |
 | `src/image/team_portraits.py` | 客户区队伍槽位、出战标记和角色头像提取与匹配 |
 | `src/image/map_location.py`、`src/data/game_map.py` | 地形配准与箭头测向、地图目录、传送点及原图像素与世界 X/Z 的双向换算 |
 | `src/data/map_images.py` | 下载社区彩色地图、检查地形对齐并缓存，供巡游编辑器、报告和工坊封面使用 |
@@ -960,9 +960,10 @@ ok-script 维护安装根目录的 `configs/`（任务参数和界面设置）�
 在触发任务里启用「自动战斗」后，手动进入战斗即可接管。实机可从 F4 的「日常委托」选择「结晶萃取」或「首领挑战」，进入单人挑战，再走到调查点。
 
 自动战斗、委托每日和刷闪通过 `Combat(self)`
-或对应子类使用「战斗方案」选中的方案。
-检测到入战且队伍 HUD 就绪时读取所选方案，本场调度和收尾共用同一份实现。
-需要固定方案的调用方可直接传入字典 `Combat(self, META)`。
+或对应子类按「战斗方案」优先级列表选择方案。
+检测到入战且队伍 HUD 就绪时，从上到下依次将当前队伍与列表中各方案的要求匹配，
+首个命中的方案立即生效并跳过后续方案；均不匹配时由末尾固定的内置调度器（`META`）兜底，本场调度和收尾共用同一份实现。
+需要固定方案的调用方可直接传入字典 `Combat(self, META)`（不匹配时抛出 `CombatTeamError`）。
 内置判据识别委托倒计时或敌方血条，入战还需确认队伍 HUD。
 小怪血条须在同一帧内同时有浅红上沿、深红下沿，以及左端附近上方的元素圆徽。
 红色填充很短时还会核对右侧相连的空血槽。入战和脱战检测均使用这套判据。
@@ -1075,10 +1076,12 @@ ok-script 维护安装根目录的 `configs/`（任务参数和界面设置）�
 
 ### 自定义战斗元数据
 
-默认方案直接使用 `src/combat/meta.py` 的 `META`。
-自定义方案使用 `user_data/combat/<目录名>/meta.py`。「战斗方案」把所选目录名写入
-`user_data/combat/selected.json`，空字符串表示内置方案。
-列表静态读取名称，查看所选方案及入战时会执行其 Python 代码，只使用可信方案。
+默认方案直接使用 `src/combat/meta.py` 的 `META`，并固定排在优先级列表末尾作为兜底。
+自定义方案使用 `user_data/combat/<目录名>/meta.py`。「战斗方案」把有序的自定义方案目录名列表写入
+`user_data/combat/selected.json`（`{"plans": ["plan_a", "plan_b"]}`），
+兼容读取旧版 `{"plan": "..."}` 单选格式。
+可添加下拉框仅静态读取名称，不会执行未加入列表方案的代码；
+添加、查看列表中方案及入战时会执行其 Python 代码，只添加可信方案。
 
 在 `meta.py` 中声明 `META` 字典。
 
@@ -1131,7 +1134,10 @@ META = {
 }
 ```
 
-在「战斗方案」刷新并选择「星临者首发」。`SkillStarborn` 继承 `Starborn`，因此界面会检查星临者的头像绑定。至少有一张可读取的已绑定头像时显示已绑定。缺少模板时仍可保存选择，随后到「角色管理」补齐。
+在「战斗方案」刷新并将「星临者首发」添加到优先级列表。
+列表会展示该方案要求的 3 个角色头像槽位（未限定的位置显示「任意」）。
+`SkillStarborn` 继承 `Starborn`，因此界面会优先检查本机绑定头像，
+没有本机模板时回退使用内置头像预览；两者皆缺时提示到「角色管理」补齐。
 
 ### 战斗音效触发
 

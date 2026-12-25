@@ -10,8 +10,13 @@ import cv2
 import numpy as np
 
 from src.combat import TeamManager
-from src.data.char_templates import BUILTIN_CHAR_PORTRAITS_DIR, CharTemplateStore, load_builtin_char_templates
-from src.image.team_portraits import PORTRAIT_SIZE, portrait_score
+from src.data.char_templates import (
+    BUILTIN_CHAR_PORTRAITS_DIR,
+    CharTemplateStore,
+    load_builtin_char_portraits,
+    load_builtin_char_templates,
+)
+from src.image.team_portraits import PORTRAIT_SIZE, builtin_portrait_crop, portrait_score
 from tools.extract_char_portraits import MOD_ROOT, ROOT, _publish, portrait_sources
 from tools.game_assets import configure_unitypy, decode_texture2d
 from tools.game_cdn import GameResources
@@ -232,3 +237,22 @@ class TestPortraitExtraction(unittest.TestCase):
             _publish(output, stage, {"new.webp": "New"})
             self.assertEqual({p.name for p in output.iterdir()}, {"index.json", "stage", "new.webp", "other.webp"})
             self.assertEqual(json.loads((output / "index.json").read_bytes()), {"new.webp": "New"})
+
+    def test_builtin_portrait_crop_and_display_pixmap(self):
+        from PySide6.QtWidgets import QApplication
+
+        from src.gui.character_tab import portrait_pixmap
+
+        _ = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
+        registered = {spec.canonical_name for spec in TeamManager().factory.characters}
+        portraits = load_builtin_char_portraits(BUILTIN_CHAR_PORTRAITS_DIR)
+        self.assertEqual(set(portraits), registered)
+        for name, image in portraits.items():
+            with self.subTest(name=name):
+                self.assertEqual(image.ndim, 3)
+                self.assertEqual(image.shape[2], 4)
+                pixmap = portrait_pixmap(image)
+                self.assertFalse(pixmap.isNull())
+                self.assertEqual((pixmap.width(), pixmap.height()), (image.shape[1], image.shape[0]))
+        self.assertIsNone(builtin_portrait_crop(np.zeros((100, 100, 4), np.uint8)))
+        self.assertIsNone(builtin_portrait_crop(np.zeros((336, 336, 3), np.uint8)))
