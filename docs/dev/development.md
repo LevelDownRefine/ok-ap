@@ -24,7 +24,8 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/core/config_migration.py` | 配置键迁移工具（改键名时使用，防丢用户配置） |
 | `src/core/i18n.py` | 模块化 UI 翻译源（`i18n_src/*.json`）校验、格式化与纯标准库 `.mo` 编译器（本地启动/测试按 `mtime` 自动编） |
 | `src/core/game_window.py` | 定位游戏窗口，手动截图前后核对捕获目标，仅在子会话内处理截图焦点 |
-| `src/core/game_lifecycle.py` | 等待回访期间安全关闭游戏、无窗口离线等待，并在到点后重新拉起游戏与登录归位（覆盖普通窗口、子会话和云游戏） |
+| `src/core/game_lifecycle.py` | 统一管理本机和子会话的启动、窗口就绪、退出及回访重启，协调云游戏离线等待和回访 |
+| `src/core/game_process.py` | 桌面与子会话 Agent 共用的会话内进程检查、启动去重和关闭互斥 |
 | `src/core/gathering.py` | 自动收集和路线收集共用的 F 提示定位、选中行图标与名称检查 |
 | `src/core/user_data.py` | 角色模板、战斗方案、路线及其调度配置、路线方案、子路线开关、账号覆盖、按键映射和日常汇总的持久化路径 |
 | `src/core/subroute_settings.py` | 在 `user_data/configs/subroute_settings.json` 中独立持久化路线与巡游的子路线启用状态，不修改路线或巡游目录文件；子路线变更或工坊更新后自动丢弃旧配置 |
@@ -95,6 +96,25 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `tools/sync_game_text.py` | 按游戏 ID 核对国服、日服和台服文本，更新 gettext、地图名称、奇波进化表和 OCR 回归样本 |
 | `tools/sync_game_update.py` | 一站式同步游戏热更新：解析显式版本或本地游戏目录，预检三服清单与 OCR 规则，更新 `RELEASES` 并按依赖顺序同步家园、规划器预计算、地图、角色头像、三服文本与 i18n |
 | `tests/` | unittest 测试 |
+
+## 游戏生命周期
+
+`start_login_page_patch` 把 `StartController.start_device()` 的 Windows 分支交给
+`lifecycle_for(device_manager)`。同一设备管理器的并发启动共用一次窗口稳定、取帧和登录检查，
+失败也返回给所有等待方。子会话连接页在控制器启动期间让位，独立连接时只请求启动，
+后续任务仍须等待窗口和画面就绪。云游戏保留浏览器与串流启动流程。
+
+本机和子会话 Agent 各自在目标 Windows 会话检查国服、日服和启动路径对应的进程名。
+已有进程但没有窗口时只等待窗口。启动请求成功后的 10 秒内，即使进程列表尚未更新，
+也不会重复执行启动命令。主动关闭时清除此保护。子会话请求携带会话编号，Agent 拒绝过期目标。
+任务完成后退出本机游戏只匹配当前会话和完整路径。子会话离线等待前由原会话 Agent 确认进程退出，
+再检查窗口已消失。断线或会话变更时放弃离线等待。
+
+回访前先保留设备，禁止连接页自动拉起和其他线程启动。到点后重新核对后端，
+普通窗口回访沿用非管理员启动能力。停止、异常和提前唤醒均释放保留状态。
+升级 ok-script 时复核启动控制器、子会话 RPC 和登录页检查，运行
+`test_game_lifecycle.py`、`test_child_session.py`、
+`test_start_login_page_patch.py` 和 `test_task_login_patch.py`。
 
 ## 页面导航与加载
 

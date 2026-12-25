@@ -112,6 +112,7 @@ class TestStartLoginPagePatch(unittest.TestCase):
         self.stack.enter_context(patch.object(start_controller, "Handler"))
         self.stack.enter_context(patch.object(start_controller, "is_admin", return_value=True))
         self.stack.enter_context(patch.object(start_controller, "communicate", communicate))
+        self.stack.enter_context(patch("src.core.game_process.game_running", return_value=False))
         self.stack.enter_context(patch.object(os, "startfile"))
 
         exit_event = threading.Event()
@@ -265,6 +266,20 @@ class TestStartLoginPagePatch(unittest.TestCase):
         self.assertEqual(result, [True])
         executor.enqueue_onetime_task.assert_called_once_with(task)
         executor.start.assert_called_once_with()
+
+    def test_process_without_capture_is_attached_without_launch_or_forced_login(self):
+        method = Mock()
+        method.hwnd_window = None
+        controller, _, _, _ = self._build_controller_env(connected=False, capture_method=method, feature_set=Mock())
+        with (
+            patch("src.core.game_process.game_running", return_value=True),
+            patch.object(controller, "_wait_until_login_page") as login,
+            patch.object(os, "startfile") as launch,
+        ):
+            self.assertTrue(controller.start_device(initial_refresh_done=True))
+            launch.assert_not_called()
+            login.assert_not_called()
+            self.assertFalse(controller._last_start_launched)
 
     def test_already_connected_game_does_not_wait_for_page_login(self):
         splash_frame = np.zeros((1080, 1920, 3), dtype=np.uint8)

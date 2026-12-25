@@ -106,30 +106,6 @@ def _set_session_awake(awake: bool) -> None:
         ctypes.windll.kernel32.SetThreadExecutionState(flags)
 
 
-def _has_running_game_process(
-    exe_names: list[str] | tuple[str, ...], session: int, extra_path: str | None = None
-) -> bool:
-    """Return True if a matching game executable is already running inside ``session``."""
-    import psutil
-    from ok.child_session import win_api
-
-    targets = {name.lower() for name in (exe_names or ()) if name}
-    if extra_path:
-        base = os.path.basename(extra_path).lower()
-        if base:
-            targets.add(base)
-    if not targets:
-        return False
-    for proc in psutil.process_iter(["pid", "name"]):
-        try:
-            name = (proc.info["name"] or "").lower()
-            if name in targets and win_api.process_session_id(proc.info["pid"]) == session:
-                return True
-        except Exception:
-            continue
-    return False
-
-
 def _keep_game_foreground_once(agent) -> bool:
     """Ensure the running game window stays snapped on-screen, restored, and foreground in this session."""
     import win32gui
@@ -336,6 +312,7 @@ def install_agent_enhancements() -> None:
     """Install OK-AzurPromilia enhancements onto ok-script's child-session agent."""
     from ok.child_session import agent_input, agent_server, host, win_api
 
+    from src.core.game_process import LaunchState, SessionGame, game_running
     from src.interaction.game_interaction import keyboard_key
     from src.interaction.key_mapping import KEYS, normalize_key
     from src.patches.capture_timestamp_patch import install_capture_timestamp_patch
@@ -498,7 +475,7 @@ def install_agent_enhancements() -> None:
                 pass
         return info
 
-    def kill_game(self) -> int:
+    def kill_game(self) -> dict:
         import psutil
         import win32process
 
@@ -530,7 +507,7 @@ def install_agent_enhancements() -> None:
             with suppress(Exception):
                 psutil.wait_procs(killed_procs, timeout=5)
         self.window._hwnd = 0
-        return killed
+        return {"ok": True, "killed": killed, "running": game_running(self.session, self.window.exe_names, None)}
 
     def restart(self):
         flag = " --elevated" if self.elevated else ""
@@ -597,12 +574,27 @@ def install_agent_enhancements() -> None:
 
                     relay = self._audio_relay = ChildAudioRelay(self.window, self.session, self.project_dir)
                 return relay.read(token)
-        if cmd == "launch":
-            path = req.get("path") or ""
-            if _has_running_game_process(self.window.exe_names, self.session, extra_path=path):
-                self.log(f"launch skipped: game process already running in session {self.session}")
+        if cmd in ("launch", "kill_game", "configure") and req.get("session", self.session) != self.session:
+            return {"error": "Child session changed"}, None
+        if cmd in ("launch", "kill_game"):
+            game = vars(self).setdefault("_session_game", SessionGame(self.session))
+            if cmd == "kill_game":
+                return game.close(lambda: kill_game(self)), None
+
+            if self.window.hwnd:
                 return {"ok": True, "already_running": True}, None
-            return original_handle(self, cmd, req)
+
+            def dispatch():
+                reply, _ = original_handle(self, cmd, req)
+                return reply.get("ok", False)
+
+            state = game.ensure_started(self.window.exe_names, req.get("path"), dispatch)
+            self.log(f"game launch in session {self.session}: {state.name}")
+            if state is LaunchState.RUNNING:
+                return {"ok": True, "already_running": True}, None
+            if state is LaunchState.PENDING:
+                return {"ok": True, "pending": True}, None
+            return {"ok": state is LaunchState.STARTED}, None
         if cmd == "frame":
             hwnd = self.window.hwnd
             if not hwnd:
@@ -657,8 +649,6 @@ def install_agent_enhancements() -> None:
                 self.log(f"smooth_drag not sent: {exc}")
                 return {"error": str(exc)}, None
             return {"ok": True}, None
-        if cmd == "kill_game":
-            return {"ok": True, "killed": kill_game(self)}, None
         if cmd in (
             "front",
             "click",
