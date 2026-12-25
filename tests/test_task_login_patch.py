@@ -5,6 +5,7 @@ from contextlib import ExitStack, chdir
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import Mock, patch
 
 import cv2
@@ -14,6 +15,7 @@ from ok.core import start_controller
 from ok.feature.FeatureSet import FeatureSet
 from ok.task.TaskExecutor import TaskExecutor
 
+from cloud.launcher import WindowChoiceApp
 from cloud.route import SuperQueueTask as CloudSuperQueueTask
 from cloud.window_route import SuperQueueTask as WindowSuperQueueTask
 from src.config import config
@@ -451,12 +453,10 @@ class TestTaskLoginPatch(unittest.TestCase):
         ex = _make_executor(paused=True)
         host = self._build_task(WindowSuperQueueTask, ex)
         ex.onetime_tasks = [host]
-        args = {"task": "cloud.window_route.SuperQueueTask"}
-        self.enterContext(patch.object(og, "ok", SimpleNamespace(args=args)))
-        return self._make_controller(ex, connected=True), host, args
+        return self._make_controller(ex, connected=True), host
 
     def test_scheduled_queue_runs_the_selected_saved_plan_without_opening_the_tab(self):
-        controller, host, _ = self._scheduled_queue()
+        controller, host = self._scheduled_queue()
         plan = Plan((Member("route", "demo", schedule=Schedule()),), production=False)
         save_plan("other", Plan())
         save_plan("selected", plan)
@@ -473,7 +473,7 @@ class TestTaskLoginPatch(unittest.TestCase):
         self.assertIsNone(host.pending_plan)
 
     def test_schedule_rejects_missing_invalid_or_inactive_plans_before_game_launch(self):
-        controller, host, _ = self._scheduled_queue()
+        controller, host = self._scheduled_queue()
         save_plan("other", Plan())
         save_plan("disabled", Plan((Member("route", "demo", enabled=False),), production=False))
         with patch.object(controller, "start_device") as launch:
@@ -490,20 +490,108 @@ class TestTaskLoginPatch(unittest.TestCase):
                     self.assertFalse(host.enabled)
             launch.assert_not_called()
 
-    def test_failed_scheduled_launch_does_not_arm_legacy_or_unrequested_starts(self):
-        controller, host, args = self._scheduled_queue()
+    def test_failed_scheduled_launch_clears_pending_plan_and_blocks_non_schedulable_host(self):
+        controller, host = self._scheduled_queue()
+        production = self._build_task(HomeProductionTask, host.executor)
+        host.executor.onetime_tasks = [host, production]
         save_plan("production", Plan())
         select_plan("production")
         with patch.object(controller, "start_device", return_value=False) as launch:
             self.assertFalse(controller.do_start(host))
             self.assertIsNone(host.pending_plan)
-            for target in (0, 9, "RunRouteTask", "RunPatrolTask"):
-                args["task"] = target
-                self.assertFalse(controller.do_start(host))
+            self.assertFalse(controller.do_start(production))
+            self.assertFalse(production.enabled)
+            host._enabled = True
+            self.assertFalse(controller.do_start(host))
+            self.assertIsNone(host.pending_plan)
             launch.assert_called_once()
 
+    def test_scheduled_queue_starts_from_gui_index_without_cli_arg_check(self):
+        controller, host = self._scheduled_queue()
+        ex = host.executor
+        others = [self._build_task(_CustomOnetimeTask, ex) for _ in range(8)]
+        production = self._build_task(HomeProductionTask, ex)
+        ex.onetime_tasks = [*others, host, production]
+
+        plan = Plan((Member("route", "demo", schedule=Schedule()),), production=False)
+        save_plan("selected", plan)
+        select_plan("selected")
+
+        # GUI mode passes 0-based task index (task_number - 1) to StartController.start().
+        controller.handler.post.reset_mock()
+        controller.start(8, exit_after=True)
+        controller.handler.post.call_args.args[0]()
+        self.assertEqual(host.pending_plan, plan)
+        self.assertFalse(host.trial)
+        self.assertTrue(host.exit_after_task)
+        self.assertEqual(ex.onetime_task_queue, [host])
+
+    def test_headless_cli_start_runs_numeric_super_queue_and_exits_nonzero_on_failure(self):
+        controller, host = self._scheduled_queue()
+        ex = host.executor
+        others = [self._build_task(_CustomOnetimeTask, ex) for _ in range(8)]
+        production = self._build_task(HomeProductionTask, ex)
+        ex.onetime_tasks = [*others, host, production]
+
+        plan = Plan((Member("route", "demo", schedule=Schedule()),), production=False)
+        save_plan("selected", plan)
+
+        args: dict[str, object] = {"task": 9, "exit": True, "headless": True}
+        headless_quit = Mock()
+        app: Any = object.__new__(WindowChoiceApp)
+        app.config = {"gui": {"type": "qt"}}
+        app.args = args
+        app.exit_event = ex.exit_event
+        app.task_executor = ex
+        app._app = None
+        app._headless_app = SimpleNamespace(start_controller=controller, quit=headless_quit)
+        app._mcp_server = None
+        app._fail_on_headless_task_error = False
+        app._headless_task_failed = False
+        app.global_config = Mock()
+        app.start_mcp_server = Mock()
+        app.wait_task = Mock()
+
+        with (
+            patch.object(og, "ok", app),
+            patch("ok.util.shortcut.create_app_shortcut"),
+        ):
+            # Missing selected plan: do_start returns False -> headless start exits non-zero.
+            with self.assertRaises(SystemExit) as exited:
+                app.start()
+            self.assertEqual(exited.exception.code, 1)
+            headless_quit.assert_called_once()
+            app.wait_task.assert_not_called()
+            self.assertIsNone(host.pending_plan)
+
+            # Direct run_task() outside start() still raises RuntimeError rather than SystemExit.
+            with self.assertRaises(RuntimeError):
+                app.run_task(9, exit_after=True)
+
+            # Non-schedulable host, legacy task name, and out-of-range index also exit non-zero.
+            for bad_target in (10, "RunRouteTask", 99):
+                with self.subTest(bad_target=bad_target):
+                    headless_quit.reset_mock()
+                    args.clear()
+                    args.update({"task": bad_target, "exit": True, "headless": True})
+                    with self.assertRaises(SystemExit) as exited:
+                        app.start()
+                    self.assertEqual(exited.exception.code, 1)
+                    headless_quit.assert_called_once()
+
+            # Valid selected plan with -t 9 -e --headless starts SuperQueueTask and returns normally.
+            select_plan("selected")
+            headless_quit.reset_mock()
+            args.clear()
+            args.update({"task": 9, "exit": True, "headless": True})
+            app.start()
+            app.wait_task.assert_called_once_with(host)
+            self.assertEqual(host.pending_plan, plan)
+            self.assertTrue(host.exit_after_task)
+            headless_quit.assert_not_called()
+
     def test_cancelled_schedule_leaves_manual_trial_in_control(self):
-        controller, host, _ = self._scheduled_queue()
+        controller, host = self._scheduled_queue()
         save_plan("production", Plan())
         select_plan("production")
         self.assertTrue(controller.do_start(host, exit_after=True))

@@ -4,10 +4,12 @@
 
 [队列页](../../src/gui/super_queue_tab.py)把当前方案交给
 [SuperQueueTask](../../src/tasks/onetime/super_queue_task.py)。
-Windows 计划任务使用任务的完整类名，桌面入口生成 `-t cloud.window_route.SuperQueueTask`。
+Windows 计划任务（桌面入口生成 `-t cloud.window_route.SuperQueueTask`）、
+命令行（含 `-t 9` 等 1 起数字序号或任务名/类名）与其他外部入口直接启动
+`SuperQueueTask` 时，
 [启动补丁](../../src/patches/task_login_patch.py)在拉起游戏前读取上次选中的已保存方案，按正式模式启动。
 方案不可读，或已关闭随队制作且没有启用成员时，取消启动并提示。
-启动失败或取消后清除待运行方案。普通打开程序和旧版数字序号不会触发队列。
+启动失败或取消后清除待运行方案；无界面模式（`--headless`）下命令行启动任务失败时以非零退出码退出。普通打开程序不会触发队列。
 每次启动或试跑，宿主都创建全新的调度器。正式启动时读取定时和冷却记录。
 试跑不读写这些记录，仅保留循环成员，关闭随队制作，执行一轮就结束。运行期间编辑草稿只影响下次启动。
 路线和巡游管理页也通过这个宿主单独运行选中的目标。
@@ -310,7 +312,8 @@ Promise 是本次运行中的回访请求。`Run` 在内存中保存成员、下
 
 ## 8. 退役旧任务与迁移
 
-`RunRouteTask` 和 `RunPatrolTask` 已移除。原来使用这两个类或其序号的快捷方式不能启动队列。
+`RunRouteTask` 和 `RunPatrolTask` 已移除。按这两个旧类名启动会被直接拒绝；
+使用 `-t <序号>` 启动时按当前任务列表解析，并在启动超级队列前校验已保存方案。
 [路线管理](../../src/gui/route_tab.py)和[巡游管理](../../src/gui/patrol_tab.py)通过 `start_single_route` 运行当前选择一次。
 手动取帧仍走 `capture_manual_frame`。云端串流重连见[云端路线实现](../../cloud/route_recovery.py)。
 

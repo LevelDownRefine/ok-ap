@@ -1904,8 +1904,8 @@ uv run python main.py          # Release
 uv run python main_debug.py    # Debug（更多日志、overlay、热重载）
 ```
 
-命令行参数只有三个：`-t <1 起的序号>`、`-e`（跑完退出）、`-h`（headless）。
-注意 `-t` **只接受序号**，不接受任务名。
+命令行参数支持 `-t <1 起的序号 / 任务名 / 类名>`、`-e`（跑完退出）、
+`-h`（headless）与 `-r <宽x高>`（启动后调整窗口客户区尺寸）。
 
 ## 发布
 
