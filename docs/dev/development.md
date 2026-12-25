@@ -35,7 +35,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/image/map_location.py`、`src/data/game_map.py` | 地形配准与箭头测向、地图目录、传送点及原图像素与世界 X/Z 的双向换算 |
 | `src/data/map_images.py` | 下载社区彩色地图、检查地形对齐并缓存，供巡游编辑器、报告和工坊封面使用 |
 | `src/image/combat_hud.py`、`src/image/element_marks.py` | 战斗与技能 HUD、首领架势状态、全队元素印记计数 |
-| `src/data/char_templates.py` | 本机角色头像与绑定索引 |
+| `src/data/char_templates.py` | 内置角色头像加载、本机头像与绑定索引 |
 | `src/interaction/` | 窗口与键鼠：`GameInteraction`、`CloudInteraction`、`GameChildSessionInteraction`、`child_session_agent`（子会话独立 Agent 入口：单 STA 线程 WGC 捕获、无边框 1080p 窗口贴合、前台保活与 `SendInput` 相对鼠标）、`ChildSessionLogonGuard`（子会话登录防护：Run/RunOnce 策略、StartupApproved 启动目录与 Run/Run32、UWP 启动项、含隐藏项的登录/会话切换计划任务以及 MuMu/UU 远程服务暂避与崩溃恢复）、`Mouse`、`ScreenPosition`。各输入后端与自动冲刺共用 `key_mapping.py`，任务传入原始键名，由发送端映射一次 |
 | `src/image/` | 图像算法：`rotated_template`（旋转模板匹配）、`stability`（图像指纹）、`frame_processes`、`hsv_config`、`button_detector`（固定 Box 按钮检测，无 OCR）、`glow_target_detector`（可射击光圈，HSV+圆弧拟合）、`treasure_band_detector`（开锁颜色带，HSV+连通域）、`rhythm_detector`（音游音符及长条头尾）、`jenga_detector`（祖赞卡之梯的悬挂图腾与塔顶）、`kibo_pair_detector` 和 `kibo_pair_solver`（奇波好伙伴的棋盘识别和配对规划） |
 | `src/yolo/` | YOLO 模型注册（`models.py`）与 OpenVINO 推理 |
@@ -82,6 +82,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `tools/` | 开发与维护工具，包括资源提取、OCR 类型桩生成、模型训练和日志诊断。CI 也可直接调用这些工具 |
 | `tools/i18n.py` | [UI 翻译维护](#i18n)的命令行入口，扫描文案、格式化、校验、编译和修复译文 |
 | `tools/restore_log_screenshots.py` | 从去重日志包[恢复截图](#恢复日志截图)，根据标注信息重绘识别框 |
+| `tools/extract_char_portraits.py` | 按角色和服装表更新内置透明头像与角色索引 |
 | `tools/extract_home.py` | 家园资产统一入口，选择区服、版本和输出目录，一次更新全部家园资产 |
 | `tools/home/` | 家园表解析、建筑和配方关联、订单和背包索引、纹理导出与文件发布 |
 | `tools/sync_game_text.py` | 按游戏 ID 核对国服、日服和台服文本，更新 gettext、地图名称和 OCR 回归样本 |
@@ -195,12 +196,13 @@ view = self.open_region_map(101000)  # 保持弗利斯城邦的区域地图打�
 入口缺失、按钮被遮挡、无法靠近路牌或落点核对失败时也会抛出
 `MapUnavailableError`。
 
-### 从更新 CDN 提取地图和家园资产
+### 从更新 CDN 提取地图、角色头像和家园资产
 
-地图和家园资产提取工具共用 `tools/game_cdn.py` 下载 PC 热更新资源，由 `tools/game_assets.py`
-解析清单、配置表和纹理。生成时不需要安装游戏，应用运行时只读仓库中的生成结果。
+地图、角色头像和家园资产提取工具共用 `tools/game_cdn.py` 下载 PC 热更新资源，
+由 `tools/game_assets.py` 解析清单、配置表和纹理。
+生成时不需要安装游戏，应用运行时只读仓库中的生成结果。
 默认使用 `RELEASES` 中锁定的国服资源，`--server jp` 选择日服，`--server tw` 选择台服。
-地图和家园每次各从一个区服提取。三个区服分别使用 `chs`、`jp`、`cht` 语言表。
+每次提取使用同一区服的数据。三个区服分别使用 `chs`、`jp`、`cht` 语言表。
 台服 PC 的字符串池、配置表和纹理清单均锁定为 `3384957`，清单前缀为 `0release`。
 同包的 `en` 表含带 `[AI]` 标记的文本，繁中同步只读取 `cht`。
 字符串池和配置表共用 `--version`。若同次更新的纹理清单 `default_package` 单独编号，
@@ -227,6 +229,54 @@ view = self.open_region_map(101000)  # 保持弗利斯城邦的区域地图打�
 试提取日服地图时可用 `--output tmp/map_jp` 保留项目中的简中名称。
 简中、繁中和日文区域及点位名称的 OCR 对照保存在 `assets/lang/map_names.json`。
 更新各服译名只需[同步游戏文本](#同步游戏文本)，无需下载纹理。
+
+#### 更新角色和皮肤头像
+
+在仓库根目录运行以下命令，更新 `assets/char_portraits/` 中的透明 WebP 和 `index.json`。
+
+```powershell
+uv run --locked python tools/extract_char_portraits.py
+uv run --locked python -m unittest tests.test_char_portraits tests.test_character_management
+```
+
+核对新版本时用 `--version`、`--texture-version` 指定表和纹理版本，用
+`--output tmp/portraits` 试导出。日服、台服默认输出到 `<缓存目录>/<区服>/<表版本>/char_portraits/`。
+工具逐张核对游戏原图和无损 WebP 的 RGBA 像素，全部通过后才更新索引，
+只清理旧索引中已不再使用的图片。提交时一并检查索引和图片的增删。
+
+工具从 `hero.isUsable` 筛选可用角色，按 `hero_clothing.hero` 关联所有服装，
+读取 `avatarTexture` 和 `icon` 中的 `HeroM` 路径，保留原文件名并改用 `.webp` 扩展名。
+皮肤可以使用独立编号，例如涂山小玉的 `101029` 和原版 `101010` 都绑定到 `TushanXiaoyu`。
+新增皮肤只需重新导出。新角色的 `hero.englishName` 忽略大小写、空格和标点后与
+`src/char/` 中的类名匹配。尚无对应类时工具会提示并暂记为 `BaseChar`，补齐类后重新导出即可。
+
+普通角色使用 336×336 的 `HeroM`，主角按 `player_avatar.heroid` 单独处理。
+内置头像只能从游戏数据导出，截图仅用于比对测试。纹理缺失或引用冲突时会停止导出。
+
+#### 核对星临者的战斗头像
+
+游戏提供男女星临者的默认战斗照片，也支持按外观生成个人照片。
+运行以下命令可查看当前版本的默认图片路径、清单收录情况、拍摄配置和队伍栏绑定。
+可加 `--server jp` 或 `--server tw`，版本参数与静态头像导出相同。
+
+```powershell
+uv run --locked python tools/extract_char_portraits.py --inspect-player
+```
+
+以下资源路径均相对于 `Assets/ResourcesAssets/UI/`。
+
+- 捏脸和换装页面的 `Pages/MOD/Module/moduleAvatarCapture.prefab` 包含
+  `HeroCapture` 和透明背景相机 `camera_capture`，相机视野角为 10°。
+  预制体的 `assetInfo` 引用了 `Pages/MOD/ModPhotoInfos.asset`。
+- 工具在照片配置中按 `ModDataKey == battleHeadUrl` 找到 `Name`，当前为 `head3`。
+  对应的两张透明原图是 `Texture/Mod/default_femalehead3.png` 和
+  `Texture/Mod/default_malehead3.png`，均为 664×664，统一绑定 `Starborn`。
+  男女主角有各自的相机位置，截取矩形起点为 (750, 360)。
+  普通头像 `headImgUrl` 和奇波对决的 `kiboDuelAvatar` 属于其他用途。
+- 队伍槽位 `CommonModules/cellHeroAvatar.prefab` 的 `imgPlayer` 绑定
+  `Lens.Framework.UI.LPhotoImage`。服装表中的男女主角 `HeroM` 路径在当前纹理清单中没有对应图片。
+
+两张默认照片不包含账号的个性化捏脸数据。本机角色绑定与内置库独立保存。
 
 #### 家园配方和家园终端
 
@@ -894,7 +944,8 @@ ok-script 维护安装根目录的 `configs/`（任务参数和界面设置）�
 角色名可对照[国服角色公告](https://azurpromilia.manjuu.com/home/news/detail/912772234182004736)和[日服角色介绍](https://azurpromilia.jp/character)。
 
 角色管理页和 `Combat.load_chars()` 共用 `TeamManager`。它从同一帧按游戏客户区比例裁剪三个槽位，
-用 OpenCV 逐槽比较本机模板。只有用户点击截图才会录入新模板。
+用 OpenCV 逐槽比较本机模板。未命中本机绑定时，再匹配[内置角色和皮肤头像](#更新角色和皮肤头像)，
+按透明通道排除背景，识别阈值为 0.78。只有用户点击截图才会录入新模板。
 专属角色模板的识别阈值为 0.82，基类模板的复用阈值为 0.98。
 截图相似度达到 0.98 时复用已有头像文件，其他新外观单独分配 UUID。
 基类槽位统一显示「默认」，角色识别置信度为 0。
