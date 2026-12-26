@@ -66,7 +66,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/home/seed_plan.py`、`src/home/farm_hut.py` | 一次盘点背包和仓库，按种植顺序规划十二格，结合下架前移、整堆拖入和一键添加减少换位，逐格核验 |
 | `src/data/home_forging.py` | 锻造铺 132 件目标装备与候选配方优先级模型、部位/套装/品质三级级联选项、左对齐难度槽位和原料槽重排 |
 | `src/image/home_buildings.py` | 建筑模板编解码、管理列表和详情页的单帧识别、翻页遮挡检查 |
-| `src/image/home_items.py` | 家园物品纹理缓存、图标匹配、矿场预览图和画面缩放 |
+| `src/image/home_items.py` | 家园物品纹理缓存、图标匹配、统一星级识别、矿场预览图和画面缩放 |
 | `src/image/home_sales.py` | 行商手记的今日原料栏、货品卡片、定量面板和出售箱的单帧识别 |
 | `src/image/home_farm_hut.py` | 耕作小屋的空槽、种子图标与星标、背包横栏和存入弹窗的单帧识别 |
 | `src/image/home_recipes.py` | 生产卡片、已选产物、同图配方的原料、选料弹窗和缺料红字的单帧识别 |
