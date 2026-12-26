@@ -508,6 +508,31 @@ class TestChildSessionAgentEnhancements(unittest.TestCase):
         self.assertFalse(info["iconic"])
         self.assertEqual(info["full_path"], r"D:\Games\AzurPromiliaJP.exe")
 
+    def test_agent_restore_rebuilds_wgc_once_on_the_next_capture(self):
+        from ok.device.capture_methods.windows_graphics import WindowsGraphicsCaptureMethod
+
+        inp = cast(Any, object.__new__(agent_input.Input))
+        inp.window = SimpleNamespace(
+            hwnd=555, app_exit_event=threading.Event(), exists=True, capture_target_signature=(555, 1920, 1080)
+        )
+        inp._blocker = Mock(return_value=None)
+        old, new = Mock(closed=False, stale=False), Mock(closed=False, stale=False)
+        with (
+            patch("win32gui.IsWindow", return_value=True),
+            patch("win32gui.IsIconic", return_value=False),
+            patch.object(child_session_agent, "_fit_window_on_screen"),
+            patch.object(WindowsGraphicsCaptureMethod, "_open_session", side_effect=[old, new]),
+        ):
+            method = WindowsGraphicsCaptureMethod(inp.window)
+            with patch("win32gui.IsIconic", side_effect=[True, False]):
+                self.assertTrue(inp.bring_to_front(555))
+            old.close.assert_not_called()
+            self.assertTrue(method.start_or_stop())
+            self.assertTrue(method.start_or_stop())
+            old.close.assert_called_once()
+            self.assertIs(method.session, new)
+            method.close()
+
     def test_wgc_capture_worker_pins_lifecycle_to_single_thread_and_recovers(self):
         thread_ids: list[int] = []
         created = 0
@@ -996,6 +1021,15 @@ class TestChildSessionCoreAndTasks(unittest.TestCase):
         device.capture_method = SimpleNamespace(hwnd_window=window, get_frame=drop_focus)
         with self.assertRaises(game_window.ManualCaptureError):
             game_window.capture_manual_frame(device)
+
+    def test_manual_capture_rejects_child_target_change_during_restore(self):
+        window = _FakeChildWindow(remote_hwnd=321, foreground=False, iconic=True)
+        window.on_bring = lambda: setattr(window, "remote_hwnd", 322)
+        method = Mock(hwnd_window=window)
+        device = SimpleNamespace(hwnd_window=window, capture_method=method)
+        with self.assertRaises(game_window.ManualCaptureError):
+            game_window.capture_manual_frame(device)
+        method.get_frame.assert_not_called()
 
     def test_base_task_and_runtime_mixin_in_child_session(self):
         task, _interaction, client, window, _ = self._make_runtime_task(foreground=True)

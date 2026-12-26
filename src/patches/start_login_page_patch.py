@@ -130,7 +130,7 @@ def _find_resource_update_confirm(frame, executor):
 
 
 def _startup_capture(device):
-    """仅在子会话内恢复最小化的游戏。"""
+    """首帧检查和登录轮询共用截图前的窗口还原与校验。"""
     method = getattr(device, "capture_method", None)
     window = getattr(method, "hwnd_window", None)
     if is_child_session_window(window):
@@ -380,14 +380,19 @@ def install_start_login_page_patch():
     @wraps(original_check_device_error)
     def check_device_error(self):
         method = getattr(og.device_manager, "capture_method", None)
-        if isinstance(method, BaseWindowsCaptureMethod):
-            # 框架会尝试用 SetWindowPos 居中无效窗口，可能在检查首帧时激活游戏。
-            if method.connected() and not method.hwnd_window.pos_valid:
-                return self.tr("Window is minimized or out of screen, and don't use full-screen exclusive mode!")
-        elif not getattr(self, "_wait_login_page_after_ready", False):
+        if not isinstance(method, BaseWindowsCaptureMethod) and not getattr(
+            self, "_wait_login_page_after_ready", False
+        ):
             return original_check_device_error(self)
         try:
-            with _startup_capture(og.device_manager):
+            with _startup_capture(og.device_manager) as method:
+                # 还原并刷新尺寸后再判定屏幕边界，避免框架居中并激活无效窗口。
+                if (
+                    isinstance(method, BaseWindowsCaptureMethod)
+                    and method.connected()
+                    and not method.hwnd_window.pos_valid
+                ):
+                    return self.tr("Window is minimized or out of screen, and don't use full-screen exclusive mode!")
                 return original_check_device_error(self)
         except ManualCaptureError:
             return self.tr("Capture failed, please check game window")

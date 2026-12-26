@@ -315,9 +315,9 @@ def install_agent_enhancements() -> None:
     from src.core.game_process import LaunchState, SessionGame, game_running
     from src.interaction.game_interaction import keyboard_key
     from src.interaction.key_mapping import KEYS, normalize_key
-    from src.patches.capture_timestamp_patch import install_capture_timestamp_patch
+    from src.patches.window_capture_patch import install_window_capture_patch, mark_window_restored
 
-    install_capture_timestamp_patch()
+    install_window_capture_patch()
 
     # Keep relaunch/restart pointing at this wrapper script.
     script_path = os.path.realpath(__file__)
@@ -331,8 +331,15 @@ def install_agent_enhancements() -> None:
 
     @wraps(original_bring_to_front)
     def enhanced_bring_to_front(self, hwnd, point=None) -> bool:
+        import win32gui
+
+        minimized = bool(hwnd and win32gui.IsIconic(hwnd))
         _fit_window_on_screen(hwnd)
-        return original_bring_to_front(self, hwnd, point=point)
+        focused = original_bring_to_front(self, hwnd, point=point)
+        if minimized and self.window is not None and not win32gui.IsIconic(hwnd):
+            _fit_window_on_screen(hwnd)
+            mark_window_restored(self.window, hwnd)
+        return focused
 
     @wraps(original_front)
     def enhanced_front(self, hwnd, x=-1, y=-1):

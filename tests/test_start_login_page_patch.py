@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
+import win32con
 from ok import og
 from ok.core import start_controller
 from ok.device.capture import BitBltCaptureMethod, WindowsGraphicsCaptureMethod
@@ -126,7 +127,7 @@ class TestStartLoginPagePatch(unittest.TestCase):
             self.stack.enter_context(patch.object(controller, "check_device_error", return_value=None))
         return controller, device_manager, communicate, exit_event
 
-    def test_startup_reads_both_backends_without_activating_or_restoring_game(self):
+    def test_startup_reads_both_backends_without_activating_visible_game(self):
         login = _load_login_source_frame()
         for backend in (BitBltCaptureMethod, WindowsGraphicsCaptureMethod):
             with self.subTest(backend=backend):
@@ -147,14 +148,37 @@ class TestStartLoginPagePatch(unittest.TestCase):
                 self.assertIs(features.find_feature.call_args.args[0], login)
                 method.hwnd_window.bring_to_front.assert_not_called()
 
+    def test_startup_restores_minimized_window_before_checking_position(self):
+        method = Mock(spec=BitBltCaptureMethod)
+        window = method.hwnd_window = Mock(hwnd=73, top_hwnd=73, pos_valid=False)
+        method.connected.return_value = True
+        method.get_frame.return_value = np.zeros((1080, 1920, 3), np.uint8)
+        controller, _, _, _ = self._build_controller_env(
+            connected=True, capture_method=method, feature_set=Mock(), mock_ready=False
+        )
+        with (
+            patch("win32gui.IsWindow", return_value=True),
+            patch("win32gui.IsIconic", return_value=True) as iconic,
+            patch("win32gui.ShowWindow", side_effect=lambda *_: setattr(iconic, "return_value", False)) as show,
+            patch("ok.util.window.resize_window") as resize,
+        ):
+            window.do_update_window_size.side_effect = lambda: setattr(window, "pos_valid", True)
+            self.assertFalse(controller.check_device_error())
+        show.assert_called_once_with(73, win32con.SW_SHOWNOACTIVATE)
+        resize.assert_not_called()
+        method.get_frame.assert_called_once()
+
     def test_invalid_window_is_not_recentered_for_the_first_frame(self):
         method = Mock(spec=BitBltCaptureMethod)
-        method.hwnd_window = Mock(hwnd=73, pos_valid=False)
+        method.hwnd_window = Mock(hwnd=73, top_hwnd=73, pos_valid=False)
         method.connected.return_value = True
         controller, _, _, _ = self._build_controller_env(
             connected=True, capture_method=method, feature_set=Mock(), mock_ready=False
         )
-        with patch("ok.util.window.resize_window") as resize:
+        with (
+            patch("ok.util.window.resize_window") as resize,
+            patch("src.core.game_window.local_capture_hwnd", return_value=73),
+        ):
             self.assertTrue(controller.check_device_error())
         resize.assert_not_called()
         method.get_frame.assert_not_called()
