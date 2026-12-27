@@ -4,6 +4,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 from ok import Box, WaitFailedException
 
+from src.core.base_game_task import BaseGameTask
 from src.data.home_buildings import HomeBuilding
 from src.home.buildings import BuildingNavigator
 from src.home.production import QUANTITY_ROW_Y, ProductionPanel
@@ -36,13 +37,14 @@ class CloudBuildingTests(unittest.TestCase):
             yield self.last
             yield "opened"
 
-        self.task.loop.return_value = frames()
+        self.task.next_frame.side_effect = frames()
+        self.task.loop = BaseGameTask.loop.__get__(self.task)
         self.nav.list_ready = Mock(side_effect=lambda frame: frame is self.last)
         self.nav.on_building = Mock(side_effect=lambda frame, _: isinstance(frame, str))
         self.nav.cards = Mock(return_value={0: fresh})
         with patch("src.home.buildings.raid_notice_visible", side_effect=lambda frame: frame is self.first):
             self.nav.open(HomeBuilding.HATCH_STATION, target)
-        self.task.loop.assert_called_once_with(100, raise_if_time_out=False)
+        self.assertEqual(self.task.sleep.call_count, 3)
         self.nav.cards.assert_called_once_with(HomeBuilding.HATCH_STATION, self.last)
         self.task.click_box.assert_called_once_with(fresh, after_sleep=0.6)
 

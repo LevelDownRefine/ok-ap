@@ -45,6 +45,23 @@ class TestLoop(unittest.TestCase):
         self.task = DummyLoopTask()
         self.task.frames = ["frame_0", "frame_1", "frame_2"]
 
+    def test_interrupt_skips_frame_and_restarts_timeout(self):
+        self.task.sleep = self.task.advance
+        self.task.frames = [None, "notice", "ready", "done"]
+        seen = []
+
+        def interrupt(frame):
+            seen.append(frame)
+            return frame == "notice"
+
+        yielded = []
+        for frame in self.task.loop(1, True, False, interrupt):
+            yielded.append(frame)
+            self.task.advance(0.75)
+        self.assertEqual(seen, ["notice", "ready", "done"])
+        self.assertEqual(yielded, [None, "ready", "done"])
+        self.assertAlmostEqual(self.task.now, 2.45)
+
     def test_loop_yields_frames(self):
         yielded = []
         for frame in self.task.loop(time_out=5.0):

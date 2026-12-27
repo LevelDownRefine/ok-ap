@@ -38,30 +38,7 @@ class HatchIncubator(HatchCollector):
         return self._queue_settled(frame) and matches_building_detail(frame, self.building)
 
     def _frames(self, time_out: float):
-        """正常沿用原超时；遇到危机讨伐通知遮挡时在总上限内等待通知消失后重新计时。"""
-        grace = self.nav.NOTICE_GRACE_SECONDS
-        used_grace = 0.0
-        while True:
-            yielded = 0
-            saw_notice = False
-            notice_start = None
-            for frame in self.task.loop(time_out, raise_if_time_out=False):
-                yielded += 1
-                if frame is not None and self._notice_visible(frame):
-                    if notice_start is None:
-                        notice_start = self.task.active_time()
-                    saw_notice = True
-                    yield frame
-                    self.task.sleep(0.2)
-                    continue
-                if notice_start is not None:
-                    used_grace += max(0.0, self.task.active_time() - notice_start)
-                    notice_start = None
-                yield frame
-            if notice_start is not None:
-                used_grace += max(0.0, self.task.active_time() - notice_start)
-            if not yielded or not saw_notice or used_grace >= grace:
-                return
+        return self.task.loop(time_out, raise_if_time_out=False, on_interrupt=self._notice_visible)
 
     @staticmethod
     def _shelf_snapshot(frame, *, require_eggs: bool = False):
@@ -108,8 +85,16 @@ class HatchIncubator(HatchCollector):
         previous = prev_shelf = None
         submitted = False
         start_at = 0.0
-        for frame in self._frames(10):
-            if frame is None or task.is_loading_screen(frame) or self._notice_visible(frame):
+
+        def interrupted(frame):
+            nonlocal previous, prev_shelf
+            if not self._notice_visible(frame):
+                return False
+            previous = prev_shelf = None
+            return True
+
+        for frame in task.loop(10, raise_if_time_out=False, on_interrupt=interrupted):
+            if frame is None or task.is_loading_screen(frame):
                 previous = prev_shelf = None
                 continue
 
@@ -166,7 +151,7 @@ class HatchIncubator(HatchCollector):
         ticks = 100 if top else -12
         timeout = 5 + cloud_scroll_budget(self.task, ticks, 3)
         for frame in self._frames(timeout):
-            if frame is None or not self._on_station(frame) or self._notice_visible(frame):
+            if frame is None or not self._on_station(frame):
                 continue
             if count_idle_slots(self.task, frame) != free:
                 continue
@@ -242,7 +227,7 @@ class HatchIncubator(HatchCollector):
         """只在仍能定位到原格时点选，等到右页也显示可开工。"""
         task = self.task
         for frame in self._frames(4):
-            if frame is None or not self._on_station(frame) or self._notice_visible(frame):
+            if frame is None or not self._on_station(frame):
                 continue
             if count_idle_slots(task, frame) != free:
                 continue

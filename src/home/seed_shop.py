@@ -46,8 +46,6 @@ def _can_pay(price: str, balance: str) -> bool:
 
 
 class SeedShop:
-    NOTICE_GRACE_SECONDS = 90
-
     def __init__(self, task: BaseGameTask):
         self.task = task
 
@@ -161,34 +159,32 @@ class SeedShop:
         }
 
     def _batch_frames(self, time_out):
-        """通知会遮住第二排的图标和限购条。只在小铺内为遮挡留出额外时间。"""
-        deadline = self.task.active_time() + time_out
-        waiting = False
-        for frame in self.task.loop(time_out=time_out + self.NOTICE_GRACE_SECONDS, raise_if_time_out=False):
-            now = self.task.active_time()
-            if now >= deadline:
-                return
-            if frame is None or self.task.is_loading_screen(frame):
-                yield None, now, False
-                continue
-            blocked = raid_notice_visible(frame) and self._shop_visible(frame)
-            if blocked:
-                if not waiting:
-                    self.task.logger.info("自动买种子：危机讨伐通知遮住商品，等待通知消失后重新核对")
-                deadline = now + time_out
-            waiting = blocked
-            # 保留原帧，付款后即使通知还在也要优先识别到账弹窗。
-            yield frame, now, blocked
-            if blocked:
-                self.task.sleep(0.2)
-        if waiting:
-            self.task.logger.warning("自动买种子：危机讨伐通知持续遮挡商品，等待超时")
+        """通知消失后先重置连续帧判断，已提交的购买只核验到账。"""
+        interrupted = loading = False
+
+        def blocked(frame):
+            nonlocal interrupted, loading
+            loading = self.task.is_loading_screen(frame)
+            if loading:
+                return False
+            if not raid_notice_visible(frame) or not self._shop_visible(frame):
+                return False
+            if self.task._ui_page_appear_in_frame(page_claim_popup, frame):
+                return False
+            interrupted = True
+            return True
+
+        for frame in self.task.loop(time_out, raise_if_time_out=False, on_interrupt=blocked):
+            if interrupted:
+                interrupted = False
+                yield None, self.task.active_time()
+            yield None if loading else frame, self.task.active_time()
 
     def _prepare_batch(self):
         previous = None
         retry_at = 0.0
-        for frame, now, blocked in self._batch_frames(15):
-            if frame is None or blocked or not self._shop_visible(frame):
+        for frame, now in self._batch_frames(15):
+            if frame is None or not self._shop_visible(frame):
                 previous = None
                 continue
             enabled = shop.batch_enabled(frame)
@@ -255,8 +251,8 @@ class SeedShop:
         selected_card = False
         max_at = 0.0
         previous = None
-        for frame, now, blocked in self._batch_frames(10):
-            if frame is None or blocked or not self._shop_visible(frame) or shop.batch_enabled(frame) is not True:
+        for frame, now in self._batch_frames(10):
+            if frame is None or not self._shop_visible(frame) or shop.batch_enabled(frame) is not True:
                 previous = None
                 continue
             selected = self._selected(frame)
@@ -290,7 +286,7 @@ class SeedShop:
         submitted = False
         receipt_only = False
         retry_at = 0.0
-        for frame, now, blocked in self._batch_frames(15):
+        for frame, now in self._batch_frames(15):
             if submitted and frame is not None and self.task._ui_page_appear_in_frame(page_claim_popup, frame):
                 if ctx:
                     ctx.pending_review = ""
@@ -300,7 +296,7 @@ class SeedShop:
                 return
             if receipt_only:
                 continue
-            if frame is None or blocked:
+            if frame is None:
                 # 通知可能掩盖已扣款后的商品变化。提交过就只核验到账，不再补点。
                 receipt_only = submitted
                 continue

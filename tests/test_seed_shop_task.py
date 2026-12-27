@@ -74,8 +74,10 @@ class SeedShopTests(unittest.TestCase):
         sequence = iter(frames)
         self.task.next_frame = lambda: next(sequence)
 
-        def loop(time_out, raise_if_time_out=True):
-            yield from sequence
+        def loop(time_out, raise_if_time_out=True, on_interrupt=None):
+            for frame in sequence:
+                if frame is None or not on_interrupt or not on_interrupt(frame):
+                    yield frame
             if raise_if_time_out:
                 raise raise_if_time_out if isinstance(raise_if_time_out, Exception) else TimeoutError()
 
@@ -376,7 +378,7 @@ class SeedShopTests(unittest.TestCase):
 
     def test_notice_never_toggles_batch_and_only_extends_timeout_in_shop(self):
         off = paste(self.empty.copy(), "reordered", 90, 250)
-        for frame, limit in ((off, 15 + self.shop.NOTICE_GRACE_SECONDS), (np.zeros_like(off), 15)):
+        for frame, limit in ((off, 15 + 90), (np.zeros_like(off), 15)):
             with self.subTest(limit=limit):
                 self.walk_frames(*([self.with_notice(frame)] * (2 * limit)))
                 with self.assertRaises(WaitFailedException):
