@@ -158,23 +158,22 @@ class SeedShop:
             )
         }
 
-    def _shop_blocked(self, frame):
-        return not self.task.is_loading_screen(frame) and raid_notice_visible(frame) and self._shop_visible(frame)
+    def _batch_frames(self, time_out):
+        """仅在危机讨伐通知遮挡小铺时延长等待，跳过空帧和加载画面。"""
+
+        def blocked(frame):
+            return raid_notice_visible(frame) and self._shop_visible(frame)
+
+        for frame in self.task.loop(time_out, raise_if_time_out=False, on_interrupt=blocked):
+            if frame is not None and not self.task.is_loading_screen(frame):
+                yield frame
 
     def _prepare_batch(self):
         previous = None
         retry_at = 0.0
-
-        def blocked(frame):
-            nonlocal previous
-            if not self._shop_blocked(frame):
-                return False
-            previous = None
-            return True
-
-        for frame in self.task.loop(15, raise_if_time_out=False, on_interrupt=blocked):
+        for frame in self._batch_frames(15):
             now = self.task.active_time()
-            if frame is None or self.task.is_loading_screen(frame) or not self._shop_visible(frame):
+            if not self._shop_visible(frame):
                 previous = None
                 continue
             enabled = shop.batch_enabled(frame)
@@ -241,14 +240,9 @@ class SeedShop:
         selected_card = False
         max_at = 0.0
         previous = None
-        for frame in self.task.loop(10, raise_if_time_out=False, on_interrupt=self._shop_blocked):
+        for frame in self._batch_frames(10):
             now = self.task.active_time()
-            if (
-                frame is None
-                or self.task.is_loading_screen(frame)
-                or not self._shop_visible(frame)
-                or shop.batch_enabled(frame) is not True
-            ):
+            if not self._shop_visible(frame) or shop.batch_enabled(frame) is not True:
                 previous = None
                 continue
             selected = self._selected(frame)
@@ -282,19 +276,8 @@ class SeedShop:
         submitted = False
         receipt_only = False
         retry_at = 0.0
-
-        def blocked(frame):
-            nonlocal receipt_only
-            if not self._shop_blocked(frame):
-                return False
-            receipt_only = submitted
-            return not submitted or not self.task._ui_page_appear_in_frame(page_claim_popup, frame)
-
-        for frame in self.task.loop(15, raise_if_time_out=False, on_interrupt=blocked):
+        for frame in self._batch_frames(15):
             now = self.task.active_time()
-            if frame is None or self.task.is_loading_screen(frame):
-                receipt_only = submitted
-                continue
             if submitted and self.task._ui_page_appear_in_frame(page_claim_popup, frame):
                 if ctx:
                     ctx.pending_review = ""
