@@ -15,7 +15,6 @@ from src.home.inventory import HomeInventory
 from src.home.reading import recognize
 from src.home.travel import switch_home
 from src.image import seed_shop as shop
-from src.image.raid_notice import raid_notice_visible
 from src.image.stability import hamming_distance, perceptual_hash
 from src.interaction.key import hold_key
 
@@ -159,21 +158,17 @@ class SeedShop:
         }
 
     def _batch_frames(self, time_out):
-        """只在小铺被通知遮挡时延长等待，保留原帧供结算核验到账。"""
-        waiting = loading = False
-
-        def on_interrupt(frame):
-            nonlocal loading
-            loading = self.task.is_loading_screen(frame)
-            return not loading and raid_notice_visible(frame) and self._shop_visible(frame)
-
-        for frame, blocked in self.task.loop_with_interrupt(time_out, on_interrupt):
+        """跳过加载画面，保留通知遮挡的原帧供结算核验到账。"""
+        waiting = False
+        for frame, blocked in self.task.loop_with_raid_notice(time_out):
+            if frame is not None and self.task.is_loading_screen(frame):
+                frame = None
             if blocked and not waiting:
-                self.task.logger.info("自动买种子：危机讨伐通知遮住商品，等待通知消失后重新核对")
+                self.task.logger.info("自动买种子：出现危机讨伐通知，等待通知消失后重新核对")
             waiting = blocked
-            yield None if loading else frame, self.task.active_time(), blocked
+            yield frame, self.task.active_time(), blocked
         if waiting:
-            self.task.logger.warning("自动买种子：危机讨伐通知持续遮挡商品，等待超时")
+            self.task.logger.warning("自动买种子：危机讨伐通知持续显示，等待超时")
 
     def _prepare_batch(self):
         previous = None

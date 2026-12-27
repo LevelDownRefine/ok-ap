@@ -21,7 +21,6 @@ from src.image.home_buildings import (
     find_building_cards,
     matches_building_detail,
 )
-from src.image.raid_notice import raid_notice_visible
 from src.image.stability import RegionSettle, changed_pixel_ratio, stability_sample
 from src.interaction.cloud_game import CloudInteraction
 
@@ -87,7 +86,7 @@ class BuildingNavigator:
     def open(self, building: HomeBuilding, target: Box) -> None:
         """目录位置可能来自之前的遍历。每次都在同一格重新找建筑。"""
         x, y = target.center()
-        for frame, blocked in self.task.loop_with_interrupt(10, raid_notice_visible):
+        for frame, blocked in self.task.loop_with_raid_notice(10):
             if blocked:
                 continue
             if self.on_building(frame, building):

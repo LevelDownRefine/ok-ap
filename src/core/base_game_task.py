@@ -29,6 +29,7 @@ from src.data.page import (
 from src.image.button_detector import ButtonThresholds
 from src.image.frame_processes import make_hsv_isolator
 from src.image.hsv_config import HSVRange
+from src.image.raid_notice import raid_notice_visible
 from src.image.stability import hamming_distance, perceptual_hash
 from src.image.team_portraits import valid_frame
 from src.interaction.child_session import is_child_session_window
@@ -730,14 +731,11 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
         if raise_if_not_found:
             raise CannotFindException("Cannot find with scroll.")
 
-    def loop_with_interrupt(
-        self, time_out: float, on_interrupt: Callable[[np.ndarray], bool]
-    ) -> Generator[tuple[np.ndarray | None, bool], None, None]:
-        """中断时保留原帧，等待 0.2 秒后重新计时，超时正常结束。
+    def loop_with_raid_notice(self, time_out: float) -> Generator[tuple[np.ndarray | None, bool], None, None]:
+        """危机讨伐通知出现时保留原帧，等待 0.2 秒后重新计时，超时正常结束。
 
         Args:
             time_out: 单次等待秒数，累计最多延长 90 秒。
-            on_interrupt: 判断当前有效帧是否被遮挡。
 
         Yields:
             (frame, blocked)，由调用方决定遮挡时仍需处理的内容。
@@ -746,7 +744,7 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
         for frame in self.loop(time_out + 90, raise_if_time_out=False):
             if self.active_time() >= deadline:
                 return
-            blocked = frame is not None and on_interrupt(frame)
+            blocked = frame is not None and raid_notice_visible(frame)
             yield frame, blocked
             if blocked:
                 self.sleep(0.2)

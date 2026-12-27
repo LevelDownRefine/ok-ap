@@ -1,5 +1,6 @@
 import unittest
 from typing import TYPE_CHECKING, assert_type
+from unittest.mock import patch
 
 import numpy as np
 from ok import WaitFailedException
@@ -48,18 +49,15 @@ class TestLoop(unittest.TestCase):
     def test_interrupt_returns_blocked_frame_and_restarts_timeout(self):
         self.task.sleep = self.task.advance
         self.task.frames = [None, "notice", "ready", "done"]
-        seen = []
-
-        def interrupt(frame):
-            seen.append(frame)
-            return frame == "notice"
-
         yielded = []
-        for frame, blocked in self.task.loop_with_interrupt(1, interrupt):
-            yielded.append((frame, blocked))
-            if not blocked:
-                self.task.advance(0.75)
-        self.assertEqual(seen, ["notice", "ready", "done"])
+        with patch(
+            "src.core.base_game_task.raid_notice_visible", side_effect=lambda frame: frame == "notice"
+        ) as notice:
+            for frame, blocked in self.task.loop_with_raid_notice(1):
+                yielded.append((frame, blocked))
+                if not blocked:
+                    self.task.advance(0.75)
+        self.assertEqual(notice.call_count, 3)
         self.assertEqual(yielded, [(None, False), ("notice", True), ("ready", False), ("done", False)])
         self.assertAlmostEqual(self.task.now, 2.45)
 

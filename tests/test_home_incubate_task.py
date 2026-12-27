@@ -64,14 +64,14 @@ class HomeIncubateTests(unittest.TestCase):
         task.scroll_relative = self.scroll = Mock()
         self.inc = HatchIncubator(task)
 
-    def replay_interrupts(self, time_out, on_interrupt):
+    def replay_raid_notice(self, time_out):
         for frame in self.task.loop(time_out, raise_if_time_out=False):
-            yield frame, frame is not None and on_interrupt(frame)
+            yield frame, frame is not None and self.inc._notice_visible(frame)
 
     def replay(self, *frames):
         stream = iter(frames)
         self.task.loop = Mock(side_effect=lambda *args, **kwargs: stream)
-        self.task.loop_with_interrupt = self.replay_interrupts
+        self.task.loop_with_raid_notice = self.replay_raid_notice
 
     def replay_tracked(self, *frames):
         position = [-1]
@@ -87,7 +87,7 @@ class HomeIncubateTests(unittest.TestCase):
             return True
 
         self.task.loop = Mock(side_effect=stream)
-        self.task.loop_with_interrupt = self.replay_interrupts
+        self.task.loop_with_raid_notice = self.replay_raid_notice
         self.click.side_effect = click
         return clicked
 
