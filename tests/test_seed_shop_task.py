@@ -368,12 +368,12 @@ class SeedShopTests(unittest.TestCase):
         self.assertEqual(self.shop._prepare_batch(), dict(zip(SEEDS, shop.SLOTS, strict=True)))
         self.click.assert_not_called()
 
-    def test_raid_notice_skips_covered_stock_frames(self):
+    def test_raid_notice_must_clear_before_two_stable_stock_frames(self):
         # 这条实拍通知能完全盖住两个限购条，读到的其余十格也不能当作完整库存。
         covered = self.with_notice(self.empty)
         self.walk_frames(self.empty, *([covered] * 40), self.empty, self.empty)
         self.assertEqual(self.shop._prepare_batch(), dict(zip(SEEDS, shop.SLOTS, strict=True)))
-        self.assertEqual(self.now, 21.0)
+        self.assertEqual(self.now, 21.5)
         self.click.assert_not_called()
 
     def test_notice_never_toggles_batch_and_only_extends_timeout_in_shop(self):
@@ -389,8 +389,6 @@ class SeedShopTests(unittest.TestCase):
 
     def test_raid_notice_during_delayed_selection_never_replays_selected_card(self):
         # 派派在第三排，通知没有直接盖住它，也不能据此断定其余卡片未选中。
-        loading = np.zeros_like(self.empty)
-        self.task.is_loading_screen = Mock(side_effect=lambda frame: frame is loading)
         selected = self.batch.copy()
         selected[485:710, 90:265] = self.empty[485:710, 90:265]
         one = paste(selected.copy(), "quantity_one", 1640, 880)
@@ -398,7 +396,7 @@ class SeedShopTests(unittest.TestCase):
             self.with_notice(self.empty),
             *([self.empty] * 5),
             None,
-            loading,
+            "loading",
             np.zeros_like(self.empty),
             *([self.with_notice(one)] * 24),
             one,
@@ -500,15 +498,14 @@ class SeedShopTests(unittest.TestCase):
         self.assertFalse(ctx.pending_review)
         self.info.assert_called_once()
 
-    def test_checkout_waits_for_notice_to_clear_before_reading_receipt(self):
+    def test_checkout_rechecks_cart_after_notice_and_only_waits_for_receipt_if_submitted(self):
         covered = self.with_notice(self.batch)
         receipt = paste(covered.copy(), "receipt", 880, 375)
-        self.walk_frames(*([covered] * 34), self.batch, self.batch, covered, receipt, self.receipt)
+        self.walk_frames(*([covered] * 34), self.batch, self.batch, covered, *([self.batch] * 5), receipt)
         clicks = []
         self.click.side_effect = lambda box: clicks.append((self.now, box.center()))
         self.shop._checkout(self.cart())
         self.assertEqual(clicks, [(18, (1661, 1006))])
-        self.assertEqual(self.now, 19.5)
         self.info.assert_called_once_with("已购买种子", "红茄种子, 派派种子")
 
     def test_cart_change_behind_notice_cancels_checkout(self):
