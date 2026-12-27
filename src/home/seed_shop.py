@@ -158,28 +158,36 @@ class SeedShop:
             )
         }
 
-    def loop_with_raid_notice(self, time_out, is_receipt=None):
+    def _batch_frames(self, time_out, is_receipt=None):
         """等待危机讨伐通知消失，放行已出现的到账弹窗。
 
         Yields:
             (frame, now, blocked)。仅遮挡后的首帧标记 blocked，加载画面返回空帧。
         """
-        loading = False
+        waiting = loading = False
 
         def on_interrupt(frame):
-            nonlocal loading
+            nonlocal waiting, loading
             loading = self.task.is_loading_screen(frame)
             if loading or not raid_notice_visible(frame) or not self._shop_visible(frame):
                 return False
-            return is_receipt is None or not is_receipt(frame)
+            if is_receipt is not None and is_receipt(frame):
+                return False
+            if not waiting:
+                self.task.logger.info("自动买种子：危机讨伐通知遮住商品，等待通知消失后重新核对")
+                waiting = True
+            return True
 
         for frame, blocked in self.task.loop_with_interrupt(time_out, on_interrupt):
+            waiting = False
             yield None if loading else frame, self.task.active_time(), blocked
+        if waiting:
+            self.task.logger.warning("自动买种子：危机讨伐通知持续遮挡商品，等待超时")
 
     def _prepare_batch(self):
         previous = None
         retry_at = 0.0
-        for frame, now, blocked in self.loop_with_raid_notice(15):
+        for frame, now, blocked in self._batch_frames(15):
             if blocked:
                 previous = None
             if frame is None or not self._shop_visible(frame):
@@ -249,7 +257,7 @@ class SeedShop:
         selected_card = False
         max_at = 0.0
         previous = None
-        for frame, now, blocked in self.loop_with_raid_notice(10):
+        for frame, now, blocked in self._batch_frames(10):
             if blocked:
                 previous = None
             if frame is None or not self._shop_visible(frame) or shop.batch_enabled(frame) is not True:
@@ -290,7 +298,7 @@ class SeedShop:
         def received(frame):
             return submitted and frame is not None and self.task._ui_page_appear_in_frame(page_claim_popup, frame)
 
-        for frame, now, blocked in self.loop_with_raid_notice(15, received):
+        for frame, now, blocked in self._batch_frames(15, received):
             if received(frame):
                 if ctx:
                     ctx.pending_review = ""

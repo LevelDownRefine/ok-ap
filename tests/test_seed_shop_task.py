@@ -371,7 +371,7 @@ class SeedShopTests(unittest.TestCase):
     def test_only_first_frame_after_notice_is_marked_blocked(self):
         covered = self.with_notice(self.batch)
         self.walk_frames(self.batch, covered, covered, self.batch, self.batch)
-        frames = self.shop.loop_with_raid_notice(10)
+        frames = self.shop._batch_frames(10)
         self.assertEqual([next(frames)[2] for _ in range(3)], [False, True, False])
 
     def test_raid_notice_must_clear_before_two_stable_stock_frames(self):
