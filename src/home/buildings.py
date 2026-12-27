@@ -87,7 +87,7 @@ class BuildingNavigator:
     def open(self, building: HomeBuilding, target: Box) -> None:
         """目录位置可能来自之前的遍历。每次都在同一格重新找建筑。"""
         x, y = target.center()
-        for frame in self.task.loop(10, raise_if_time_out=False, on_interrupt=raid_notice_visible):
+        for frame, _ in self.task.loop_with_interrupt(10, raid_notice_visible):
             if self.on_building(frame, building):
                 return
             if self.list_ready(frame):

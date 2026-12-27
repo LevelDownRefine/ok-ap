@@ -55,11 +55,11 @@ class TestLoop(unittest.TestCase):
             return frame == "notice"
 
         yielded = []
-        for frame in self.task.loop(1, True, False, interrupt):
-            yielded.append(frame)
+        for frame, blocked in self.task.loop_with_interrupt(1, interrupt):
+            yielded.append((frame, blocked))
             self.task.advance(0.75)
         self.assertEqual(seen, ["notice", "ready", "done"])
-        self.assertEqual(yielded, [None, "ready", "done"])
+        self.assertEqual(yielded, [(None, False), ("ready", True), ("done", False)])
         self.assertAlmostEqual(self.task.now, 2.45)
 
     def test_loop_yields_frames(self):

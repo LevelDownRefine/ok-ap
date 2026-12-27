@@ -164,21 +164,17 @@ class SeedShop:
         Yields:
             (frame, now, blocked)。仅遮挡后的首帧标记 blocked，加载画面返回空帧。
         """
-        blocked = loading = False
+        loading = False
 
         def on_interrupt(frame):
-            nonlocal blocked, loading
+            nonlocal loading
             loading = self.task.is_loading_screen(frame)
             if loading or not raid_notice_visible(frame) or not self._shop_visible(frame):
                 return False
-            if is_receipt is not None and is_receipt(frame):
-                return False
-            blocked = True
-            return True
+            return is_receipt is None or not is_receipt(frame)
 
-        for frame in self.task.loop(time_out, raise_if_time_out=False, on_interrupt=on_interrupt):
+        for frame, blocked in self.task.loop_with_interrupt(time_out, on_interrupt):
             yield None if loading else frame, self.task.active_time(), blocked
-            blocked = False
 
     def _prepare_batch(self):
         previous = None

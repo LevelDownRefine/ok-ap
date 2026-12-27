@@ -730,6 +730,31 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
         if raise_if_not_found:
             raise CannotFindException("Cannot find with scroll.")
 
+    def loop_with_interrupt(
+        self, time_out: float, on_interrupt: Callable[[np.ndarray], bool]
+    ) -> Generator[tuple[np.ndarray | None, bool], None, None]:
+        """跳过中断帧，超时后正常结束。
+
+        Args:
+            time_out: 每次恢复后的等待秒数，累计最多延长 90 秒。
+            on_interrupt: 判断当前帧是否需要暂停处理。
+
+        Yields:
+            (frame, blocked)，仅中断后的首次产出标记为 True。
+        """
+        blocked = False
+
+        def check(frame):
+            nonlocal blocked
+            if not on_interrupt(frame):
+                return False
+            blocked = True
+            return True
+
+        for frame in self.loop(time_out, raise_if_time_out=False, on_interrupt=check):
+            yield frame, blocked
+            blocked = False
+
     @overload
     def loop(
         self,

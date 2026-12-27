@@ -39,6 +39,7 @@ class CloudBuildingTests(unittest.TestCase):
 
         self.task.next_frame.side_effect = frames()
         self.task.loop = BaseGameTask.loop.__get__(self.task)
+        self.task.loop_with_interrupt = BaseGameTask.loop_with_interrupt.__get__(self.task)
         self.nav.list_ready = Mock(side_effect=lambda frame: frame is self.last)
         self.nav.on_building = Mock(side_effect=lambda frame, _: isinstance(frame, str))
         self.nav.cards = Mock(return_value={0: fresh})
