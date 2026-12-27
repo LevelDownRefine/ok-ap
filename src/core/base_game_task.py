@@ -737,7 +737,6 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
         *,
         yield_frame: Literal[False],
         raise_if_time_out: bool | Exception | type[Exception] = True,
-        on_interrupt: Callable[[np.ndarray], bool] | None = None,
     ) -> Generator[None, None, None]: ...
 
     @overload
@@ -746,7 +745,6 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
         time_out: float,
         yield_frame: Literal[False],
         raise_if_time_out: bool | Exception | type[Exception] = True,
-        on_interrupt: Callable[[np.ndarray], bool] | None = None,
     ) -> Generator[None, None, None]: ...
 
     @overload

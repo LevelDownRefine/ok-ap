@@ -34,8 +34,8 @@ class DummyLoopTask(BaseGameTask):
     def active_time(self):
         return self.now
 
-    def advance(self, seconds: float):
-        self.now += seconds
+    def advance(self, timeout: float):
+        self.now += timeout
 
 
 class TestLoop(unittest.TestCase):

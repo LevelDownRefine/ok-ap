@@ -72,10 +72,11 @@ class HomeIncubateTests(unittest.TestCase):
         position = [-1]
         clicked = []
 
-        def stream(*args, **kwargs):
+        def stream(*args, on_interrupt=None, **kwargs):
             for index, frame in enumerate(frames):
                 position[0] = index
-                yield frame
+                if frame is None or on_interrupt is None or not on_interrupt(frame):
+                    yield frame
 
         def click(*args, **kwargs):
             clicked.append((position[0], getattr(args[0], "name", args[0])))
@@ -584,7 +585,7 @@ class HomeIncubateTests(unittest.TestCase):
         def sleep(seconds):
             now[0] += seconds
 
-        self.task.sleep.side_effect = sleep
+        self.task.sleep = Mock(side_effect=sleep)
         with self.assertRaises(WaitFailedException):
             self.inc._queue()
         self.assertAlmostEqual(now[0], 100, delta=0.21)

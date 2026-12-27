@@ -37,9 +37,6 @@ class HatchIncubator(HatchCollector):
     def _on_station(self, frame) -> bool:
         return self._queue_settled(frame) and matches_building_detail(frame, self.building)
 
-    def _frames(self, time_out: float):
-        return self.task.loop(time_out, raise_if_time_out=False, on_interrupt=self._notice_visible)
-
     @staticmethod
     def _shelf_snapshot(frame, *, require_eggs: bool = False):
         # 刚开工或收蛋重排时会短暂出现空白书页，不能作为稳态画面。
@@ -150,7 +147,7 @@ class HatchIncubator(HatchCollector):
         attempts = 0
         ticks = 100 if top else -12
         timeout = 5 + cloud_scroll_budget(self.task, ticks, 3)
-        for frame in self._frames(timeout):
+        for frame in self.task.loop(timeout, raise_if_time_out=False, on_interrupt=self._notice_visible):
             if frame is None or not self._on_station(frame):
                 continue
             if count_idle_slots(self.task, frame) != free:
@@ -226,7 +223,7 @@ class HatchIncubator(HatchCollector):
     def _preview(self, egg: Egg, free: int) -> bool:
         """只在仍能定位到原格时点选，等到右页也显示可开工。"""
         task = self.task
-        for frame in self._frames(4):
+        for frame in task.loop(4, raise_if_time_out=False, on_interrupt=self._notice_visible):
             if frame is None or not self._on_station(frame):
                 continue
             if count_idle_slots(task, frame) != free:

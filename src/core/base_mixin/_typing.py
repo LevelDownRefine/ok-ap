@@ -43,7 +43,6 @@ if TYPE_CHECKING:
             *,
             yield_frame: Literal[False],
             raise_if_time_out: bool | Exception | type[Exception] = True,
-            on_interrupt: Callable[[np.ndarray], bool] | None = None,
         ) -> Generator[None, None, None]: ...
         @overload
         def loop(
@@ -51,7 +50,6 @@ if TYPE_CHECKING:
             time_out: float,
             yield_frame: Literal[False],
             raise_if_time_out: bool | Exception | type[Exception] = True,
-            on_interrupt: Callable[[np.ndarray], bool] | None = None,
         ) -> Generator[None, None, None]: ...
         @overload
         def loop(
