@@ -368,6 +368,12 @@ class SeedShopTests(unittest.TestCase):
         self.assertEqual(self.shop._prepare_batch(), dict(zip(SEEDS, shop.SLOTS, strict=True)))
         self.click.assert_not_called()
 
+    def test_only_first_frame_after_notice_is_marked_blocked(self):
+        covered = self.with_notice(self.batch)
+        self.walk_frames(self.batch, covered, covered, self.batch, self.batch)
+        frames = self.shop.loop_with_raid_notice(10)
+        self.assertEqual([next(frames)[2] for _ in range(3)], [False, True, False])
+
     def test_raid_notice_must_clear_before_two_stable_stock_frames(self):
         # 这条实拍通知能完全盖住两个限购条，读到的其余十格也不能当作完整库存。
         covered = self.with_notice(self.empty)
