@@ -84,9 +84,7 @@ class HatchIncubator(HatchCollector):
         start_at = 0.0
 
         for frame, blocked in task.loop_with_interrupt(10, self._notice_visible):
-            if blocked:
-                previous = prev_shelf = None
-            if frame is None or task.is_loading_screen(frame):
+            if blocked or frame is None or task.is_loading_screen(frame):
                 previous = prev_shelf = None
                 continue
 
@@ -142,8 +140,8 @@ class HatchIncubator(HatchCollector):
         attempts = 0
         ticks = 100 if top else -12
         timeout = 5 + cloud_scroll_budget(self.task, ticks, 3)
-        for frame, _ in self.task.loop_with_interrupt(timeout, self._notice_visible):
-            if frame is None or not self._on_station(frame):
+        for frame, blocked in self.task.loop_with_interrupt(timeout, self._notice_visible):
+            if blocked or frame is None or not self._on_station(frame):
                 continue
             if count_idle_slots(self.task, frame) != free:
                 continue
@@ -218,8 +216,8 @@ class HatchIncubator(HatchCollector):
     def _preview(self, egg: Egg, free: int) -> bool:
         """只在仍能定位到原格时点选，等到右页也显示可开工。"""
         task = self.task
-        for frame, _ in task.loop_with_interrupt(4, self._notice_visible):
-            if frame is None or not self._on_station(frame):
+        for frame, blocked in task.loop_with_interrupt(4, self._notice_visible):
+            if blocked or frame is None or not self._on_station(frame):
                 continue
             if count_idle_slots(task, frame) != free:
                 continue

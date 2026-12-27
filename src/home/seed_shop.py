@@ -159,31 +159,19 @@ class SeedShop:
         }
 
     def _batch_frames(self, time_out):
-        """等待危机讨伐通知消失，放行已出现的到账弹窗。
-
-        Yields:
-            (frame, now, blocked)。遮挡结束时先通知调用方重置状态，再返回恢复后的首帧。
-        """
+        """只在小铺被通知遮挡时延长等待，保留原帧供结算核验到账。"""
         waiting = loading = False
 
         def on_interrupt(frame):
-            nonlocal waiting, loading
+            nonlocal loading
             loading = self.task.is_loading_screen(frame)
-            if loading or not raid_notice_visible(frame) or not self._shop_visible(frame):
-                return False
-            if self.task._ui_page_appear_in_frame(page_claim_popup, frame):
-                return False
-            if not waiting:
-                self.task.logger.info("自动买种子：危机讨伐通知遮住商品，等待通知消失后重新核对")
-                waiting = True
-            return True
+            return not loading and raid_notice_visible(frame) and self._shop_visible(frame)
 
         for frame, blocked in self.task.loop_with_interrupt(time_out, on_interrupt):
-            waiting = False
-            now = self.task.active_time()
-            if blocked:
-                yield None, now, True
-            yield None if loading else frame, now, False
+            if blocked and not waiting:
+                self.task.logger.info("自动买种子：危机讨伐通知遮住商品，等待通知消失后重新核对")
+            waiting = blocked
+            yield None if loading else frame, self.task.active_time(), blocked
         if waiting:
             self.task.logger.warning("自动买种子：危机讨伐通知持续遮挡商品，等待超时")
 

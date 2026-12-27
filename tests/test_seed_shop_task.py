@@ -74,10 +74,8 @@ class SeedShopTests(unittest.TestCase):
         sequence = iter(frames)
         self.task.next_frame = lambda: next(sequence)
 
-        def loop(time_out, raise_if_time_out=True, on_interrupt=None):
-            for frame in sequence:
-                if frame is None or not on_interrupt or not on_interrupt(frame):
-                    yield frame
+        def loop(time_out, raise_if_time_out=True):
+            yield from sequence
             if raise_if_time_out:
                 raise raise_if_time_out if isinstance(raise_if_time_out, Exception) else TimeoutError()
 
@@ -367,19 +365,6 @@ class SeedShopTests(unittest.TestCase):
         self.frames(opening, unknown, unknown, self.empty, self.empty)
         self.assertEqual(self.shop._prepare_batch(), dict(zip(SEEDS, shop.SLOTS, strict=True)))
         self.click.assert_not_called()
-
-    def test_batch_resets_before_returning_first_uncovered_frame(self):
-        covered = self.with_notice(self.batch)
-        self.walk_frames(self.batch, covered, covered, self.batch, self.batch)
-        frames = self.shop._batch_frames(10)
-        self.assertFalse(next(frames)[2])
-        frame, now, blocked = next(frames)
-        self.assertTrue(blocked)
-        self.assertIsNone(frame)
-        first, resumed_at, blocked = next(frames)
-        self.assertIs(first, self.batch)
-        self.assertEqual(resumed_at, now)
-        self.assertFalse(blocked)
 
     def test_raid_notice_must_clear_before_two_stable_stock_frames(self):
         # 这条实拍通知能完全盖住两个限购条，读到的其余十格也不能当作完整库存。

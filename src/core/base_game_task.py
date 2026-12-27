@@ -733,27 +733,24 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
     def loop_with_interrupt(
         self, time_out: float, on_interrupt: Callable[[np.ndarray], bool]
     ) -> Generator[tuple[np.ndarray | None, bool], None, None]:
-        """跳过中断帧，超时后正常结束。
+        """中断时保留原帧，等待 0.2 秒后重新计时，超时正常结束。
 
         Args:
-            time_out: 每次恢复后的等待秒数，累计最多延长 90 秒。
-            on_interrupt: 判断当前帧是否需要暂停处理。
+            time_out: 单次等待秒数，累计最多延长 90 秒。
+            on_interrupt: 判断当前有效帧是否被遮挡。
 
         Yields:
-            (frame, blocked)，仅中断后的首次产出标记为 True。
+            (frame, blocked)，由调用方决定遮挡时仍需处理的内容。
         """
-        blocked = False
-
-        def check(frame):
-            nonlocal blocked
-            if not on_interrupt(frame):
-                return False
-            blocked = True
-            return True
-
-        for frame in self.loop(time_out, raise_if_time_out=False, on_interrupt=check):
+        deadline = self.active_time() + time_out
+        for frame in self.loop(time_out + 90, raise_if_time_out=False):
+            if self.active_time() >= deadline:
+                return
+            blocked = frame is not None and on_interrupt(frame)
             yield frame, blocked
-            blocked = False
+            if blocked:
+                self.sleep(0.2)
+                deadline = self.active_time() + time_out
 
     @overload
     def loop(
@@ -778,7 +775,6 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
         time_out: float = 10.0,
         yield_frame: bool = True,
         raise_if_time_out: bool | Exception | type[Exception] = True,
-        on_interrupt: Callable[[np.ndarray], bool] | None = None,
     ) -> Generator[np.ndarray | None, None, None]: ...
 
     def loop(
@@ -786,7 +782,6 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
         time_out: float = 10.0,
         yield_frame: bool = True,
         raise_if_time_out: bool | Exception | type[Exception] = True,
-        on_interrupt: Callable[[np.ndarray], bool] | None = None,
     ) -> Generator[np.ndarray | None, None, None]:
         """在超时时间内循环，每次迭代获取新帧并检查超时。
 
@@ -796,7 +791,6 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
             time_out: 最大循环时间（秒），默认 10 秒。
             yield_frame: 是否在每次迭代时获取并产出下一帧（self.next_frame()）。
                 为 False 时产出 None。
-            on_interrupt: 对有效帧返回 True 时跳过该帧，等待 0.2 秒后重置计时。累计最多延长 90 秒。
             raise_if_time_out: 超时未退出时的行为：
                 - True（默认）：抛出 TimeoutError('Loop time out.')；
                 - False / None：正常退出循环（不抛出异常）；
@@ -810,17 +804,14 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
             TimeoutError: 当 raise_if_time_out 为 True 且循环超时未中断时抛出。
             Exception: 当 raise_if_time_out 传入自定义异常且循环超时未中断时抛出。
         """
-        deadline = self.active_time() + time_out
-        hard_deadline = deadline + 90
-        while self.active_time() < deadline:
+        start_time = self.active_time()
+        while self.active_time() - start_time < time_out:
             if session := vars(self).get("queue_context"):
                 session.check()
-            frame = self.next_frame() if yield_frame else None
-            if on_interrupt is not None and frame is not None and on_interrupt(frame):
-                self.sleep(0.2)
-                deadline = min(self.active_time() + time_out, hard_deadline)
-                continue
-            yield frame
+            if yield_frame:
+                yield self.next_frame()
+            else:
+                yield None
         if raise_if_time_out:
             if isinstance(raise_if_time_out, Exception):
                 raise raise_if_time_out
