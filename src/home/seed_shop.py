@@ -158,7 +158,7 @@ class SeedShop:
             )
         }
 
-    def _batch_frames(self, time_out):
+    def _batch_frames(self, time_out, is_receipt=None):
         """通知消失后先重置连续帧判断，已提交的购买只核验到账。"""
         interrupted = loading = False
 
@@ -169,7 +169,7 @@ class SeedShop:
                 return False
             if not raid_notice_visible(frame) or not self._shop_visible(frame):
                 return False
-            if self.task._ui_page_appear_in_frame(page_claim_popup, frame):
+            if is_receipt is not None and is_receipt(frame):
                 return False
             interrupted = True
             return True
@@ -286,8 +286,12 @@ class SeedShop:
         submitted = False
         receipt_only = False
         retry_at = 0.0
-        for frame, now in self._batch_frames(15):
-            if submitted and frame is not None and self.task._ui_page_appear_in_frame(page_claim_popup, frame):
+
+        def received(frame):
+            return submitted and frame is not None and self.task._ui_page_appear_in_frame(page_claim_popup, frame)
+
+        for frame, now in self._batch_frames(15, received):
+            if received(frame):
                 if ctx:
                     ctx.pending_review = ""
                 self.task.info_set(
