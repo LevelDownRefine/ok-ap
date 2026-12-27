@@ -27,6 +27,31 @@ class CloudBuildingTests(unittest.TestCase):
         self.last = self.first.copy()
         self.last[10:60, :, :] = 140
 
+    def test_open_verifies_blocked_or_late_frame_without_clicking(self):
+        self.task.loop = BaseGameTask.loop.__get__(self.task)
+        self.task.loop_with_raid_notice = BaseGameTask.loop_with_raid_notice.__get__(self.task)
+        target = Box(283, 598, 40, 40)
+        self.nav.list_ready = Mock(return_value=True)
+        for elapsed, arrived in ((1, True), (10.1, True), (10.1, False)):
+            with self.subTest(elapsed=elapsed, arrived=arrived):
+                self._now = 0
+
+                def capture():
+                    self._now = elapsed
+                    return self.first
+
+                self.task.next_frame.side_effect = capture
+                self.nav.on_building = Mock(return_value=arrived)
+                with patch("src.core.base_game_task.raid_notice_visible", return_value=elapsed < 10):
+                    if arrived:
+                        self.nav.open(HomeBuilding.HATCH_STATION, target)
+                    else:
+                        with self.assertRaises(WaitFailedException):
+                            self.nav.open(HomeBuilding.HATCH_STATION, target)
+                self.nav.on_building.assert_called_once_with(self.first, HomeBuilding.HATCH_STATION)
+                self.nav.list_ready.assert_not_called()
+                self.task.click_box.assert_not_called()
+
     def test_open_rechecks_station_after_raid_notice(self):
         target = Box(283, 598, 40, 40)
         fresh = Box(286, 598, 40, 40)

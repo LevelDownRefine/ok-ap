@@ -61,6 +61,17 @@ class TestLoop(unittest.TestCase):
         self.assertEqual(yielded, [(None, False), ("notice", True), ("ready", False), ("done", False)])
         self.assertAlmostEqual(self.task.now, 2.45)
 
+    def test_early_notice_allows_a_full_second_incubation_round(self):
+        self.task.sleep = self.task.advance
+        self.task.frames = ["notice", "waiting", "first", "second"]
+        with patch("src.core.base_game_task.raid_notice_visible", side_effect=lambda frame: frame == "notice"):
+            frames = self.task.loop_with_raid_notice(10, restart_round=True)
+            self.assertEqual(next(frames), ("notice", True))
+            self.assertEqual(next(frames), ("waiting", False))
+            self.task.advance(14)
+            self.assertEqual(next(frames), ("first", False))
+            self.assertEqual(next(frames), ("second", False))
+
     def test_loop_yields_frames(self):
         yielded = []
         for frame in self.task.loop(time_out=5.0):

@@ -286,7 +286,7 @@ class SeedShop:
                 return
             if receipt_only:
                 continue
-            if frame is None or blocked:
+            if frame is None or (blocked and self._shop_visible(frame)):
                 # 通知可能掩盖已扣款后的商品变化。提交过就只核验到账，不再补点。
                 receipt_only = submitted
                 continue
