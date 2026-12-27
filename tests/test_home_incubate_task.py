@@ -64,7 +64,7 @@ class HomeIncubateTests(unittest.TestCase):
         task.scroll_relative = self.scroll = Mock()
         self.inc = HatchIncubator(task)
 
-    def replay_raid_notice(self, time_out, restart_round=False, yield_last=False):
+    def replay_raid_notice(self, time_out):
         for frame in self.task.loop(time_out, raise_if_time_out=False):
             yield frame, frame is not None and self.inc._notice_visible(frame)
 

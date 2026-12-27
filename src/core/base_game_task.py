@@ -731,38 +731,27 @@ class BaseGameTask(AccountOverrideMixin, RuntimeMixin, UIMixin, MapMixin, Framew
         if raise_if_not_found:
             raise CannotFindException("Cannot find with scroll.")
 
-    def loop_with_raid_notice(
-        self, time_out: float, restart_round: bool = False, yield_last: bool = False
-    ) -> Generator[tuple[np.ndarray | None, bool], None, None]:
-        """危机讨伐通知出现时保留原帧，等待 0.2 秒后重新计时，超时正常结束。
+    def loop_with_raid_notice(self, time_out: float) -> Generator[tuple[np.ndarray | None, bool], None, None]:
+        """遇到危机讨伐通知时等待 0.2 秒后重新计时。
 
         Args:
             time_out: 单次等待秒数，累计最多延长 90 秒。
-            restart_round: 本轮出现通知时，允许再完整等待一轮。
-            yield_last: 取帧跨过期限时，允许只读核验最后一帧。
 
         Yields:
-            (frame, blocked)，通知遮挡或末帧只读时禁止点击。
+            (frame, blocked)。通知遮挡或取帧跨过期限时，当前帧仅供核验，禁止点击。
         """
         deadline = self.active_time() + time_out
-        retry = False
         for frame in self.loop(time_out + 90, raise_if_time_out=False):
-            now = self.active_time()
-            if now >= deadline and retry:
-                deadline = now + time_out
-                retry = False
-            if now >= deadline:
-                if yield_last:
-                    yield frame, True
+            if self.active_time() >= deadline:
+                yield frame, True
                 return
             blocked = frame is not None and raid_notice_visible(frame)
             yield frame, blocked
             if blocked:
                 self.sleep(0.2)
-                if restart_round:
-                    retry = True
-                else:
-                    deadline = self.active_time() + time_out
+                deadline = self.active_time() + time_out
+            elif self.active_time() >= deadline:
+                return
 
     @overload
     def loop(

@@ -83,7 +83,7 @@ class HatchIncubator(HatchCollector):
         submitted = False
         start_at = 0.0
 
-        for frame, blocked in task.loop_with_raid_notice(10, restart_round=True):
+        for frame, blocked in task.loop_with_raid_notice(10):
             if blocked or frame is None or task.is_loading_screen(frame):
                 previous = prev_shelf = None
                 continue
@@ -140,7 +140,7 @@ class HatchIncubator(HatchCollector):
         attempts = 0
         ticks = 100 if top else -12
         timeout = 5 + cloud_scroll_budget(self.task, ticks, 3)
-        for frame, blocked in self.task.loop_with_raid_notice(timeout, restart_round=True):
+        for frame, blocked in self.task.loop_with_raid_notice(timeout):
             if blocked or frame is None or not self._on_station(frame):
                 continue
             if count_idle_slots(self.task, frame) != free:
@@ -216,7 +216,7 @@ class HatchIncubator(HatchCollector):
     def _preview(self, egg: Egg, free: int) -> bool:
         """只在仍能定位到原格时点选，等到右页也显示可开工。"""
         task = self.task
-        for frame, blocked in task.loop_with_raid_notice(4, restart_round=True):
+        for frame, blocked in task.loop_with_raid_notice(4):
             if blocked or frame is None or not self._on_station(frame):
                 continue
             if count_idle_slots(task, frame) != free:
