@@ -158,11 +158,11 @@ class SeedShop:
             )
         }
 
-    def _batch_frames(self, time_out, is_receipt=None):
+    def _batch_frames(self, time_out):
         """等待危机讨伐通知消失，放行已出现的到账弹窗。
 
         Yields:
-            (frame, now, blocked)。仅遮挡后的首帧标记 blocked，加载画面返回空帧。
+            (frame, now, blocked)。遮挡结束时先通知调用方重置状态，再返回恢复后的首帧。
         """
         waiting = loading = False
 
@@ -171,7 +171,7 @@ class SeedShop:
             loading = self.task.is_loading_screen(frame)
             if loading or not raid_notice_visible(frame) or not self._shop_visible(frame):
                 return False
-            if is_receipt is not None and is_receipt(frame):
+            if self.task._ui_page_appear_in_frame(page_claim_popup, frame):
                 return False
             if not waiting:
                 self.task.logger.info("自动买种子：危机讨伐通知遮住商品，等待通知消失后重新核对")
@@ -180,7 +180,10 @@ class SeedShop:
 
         for frame, blocked in self.task.loop_with_interrupt(time_out, on_interrupt):
             waiting = False
-            yield None if loading else frame, self.task.active_time(), blocked
+            now = self.task.active_time()
+            if blocked:
+                yield None, now, True
+            yield None if loading else frame, now, False
         if waiting:
             self.task.logger.warning("自动买种子：危机讨伐通知持续遮挡商品，等待超时")
 
@@ -188,9 +191,7 @@ class SeedShop:
         previous = None
         retry_at = 0.0
         for frame, now, blocked in self._batch_frames(15):
-            if blocked:
-                previous = None
-            if frame is None or not self._shop_visible(frame):
+            if frame is None or blocked or not self._shop_visible(frame):
                 previous = None
                 continue
             enabled = shop.batch_enabled(frame)
@@ -258,9 +259,7 @@ class SeedShop:
         max_at = 0.0
         previous = None
         for frame, now, blocked in self._batch_frames(10):
-            if blocked:
-                previous = None
-            if frame is None or not self._shop_visible(frame) or shop.batch_enabled(frame) is not True:
+            if frame is None or blocked or not self._shop_visible(frame) or shop.batch_enabled(frame) is not True:
                 previous = None
                 continue
             selected = self._selected(frame)
@@ -294,22 +293,19 @@ class SeedShop:
         submitted = False
         receipt_only = False
         retry_at = 0.0
-
-        def received(frame):
-            return submitted and frame is not None and self.task._ui_page_appear_in_frame(page_claim_popup, frame)
-
-        for frame, now, blocked in self._batch_frames(15, received):
-            if received(frame):
+        for frame, now, blocked in self._batch_frames(15):
+            if submitted and frame is not None and self.task._ui_page_appear_in_frame(page_claim_popup, frame):
                 if ctx:
                     ctx.pending_review = ""
                 self.task.info_set(
                     self.task.tr("已购买种子"), ", ".join(self.task.tr(name) for name, _ in cart.values())
                 )
                 return
-            # 遮挡可能掩盖扣款后的商品变化，提交后只核验到账。
-            if submitted and (blocked or frame is None):
-                receipt_only = True
-            if receipt_only or frame is None:
+            if receipt_only:
+                continue
+            if frame is None or blocked:
+                # 通知可能掩盖已扣款后的商品变化。提交过就只核验到账，不再补点。
+                receipt_only = submitted
                 continue
             # 只购买本次勾选的每日限购商品。任一数量、选中标记、上限或按钮发生变化即停止重发。
             if not cart or not self._cart_matches(frame, cart) or not shop.at_maximum(frame):
