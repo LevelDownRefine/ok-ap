@@ -110,14 +110,14 @@ class TestShinyTreasure(unittest.TestCase):
         cards = cv2.imread("ok_templates/shiny_cards.png")
         assert cards is not None and sold is not None
         self.assertEqual(shop._get_page(sold), shop.CHARACTER)
-        self.assertIsNone(shop._find_item(sold, [F.shiny_discount]))
+        self.assertIsNone(shop._find_item(sold, shop.CHARACTER, [[F.shiny_discount]]))
         self.assertEqual(shop._get_page(cards), shop.CARDS)
         required = [F.shiny_discount, F.shiny_rainbow]
-        badge = shop._find_item(cards, required)
+        badge = shop._find_item(cards, shop.CARDS, [required])
         self.assertLess(badge.center()[0], 350)
         # 移除幻彩卡的折扣标记，其他卡的折扣不能触发购买。
         cards[170:230, 270:328] = 0
-        self.assertIsNone(shop._find_item(cards, required))
+        self.assertIsNone(shop._find_item(cards, shop.CARDS, [required]))
         self.assertEqual(shop._get_page(cv2.imread("ok_templates/shiny_48-26.png")), shop.PURCHASE_MAX)
 
         gifts = cv2.imread("ok_templates/shiny_gifts.png")
@@ -125,12 +125,18 @@ class TestShinyTreasure(unittest.TestCase):
         self.assertEqual(shop._get_page(gifts), shop.GIFT)
         for i, icon in enumerate(ShinyTreasureShop.GIFTS.values()):
             with self.subTest(icon=icon):
-                x, y = shop._find_item(gifts, [F.shiny_discount, icon]).center()
+                x, y = shop._find_item(gifts, shop.GIFT, [[F.shiny_discount, icon]]).center()
                 self.assertAlmostEqual(x, 298 + 257 * (i % 6), delta=3)
                 self.assertAlmostEqual(y, 324 + 360 * (i // 6), delta=3)
+        jewelry = [F.shiny_discount, F.shiny_gift_jewelry]
+        tea = [F.shiny_discount, F.shiny_gift_tea]
+        self.assertIsNone(shop._find_item(gifts, shop.GIFT, [[*jewelry, F.shiny_gift_tea]]))
+        # 即使上一栏也出现折扣标记，礼物页也只搜索标题以下的商品。
+        gifts[110:175, 265:330] = gifts[290:355, 265:330]
         gifts[290:355, 265:330] = 0
-        self.assertIsNone(shop._find_item(gifts, [F.shiny_discount, F.shiny_gift_jewelry]))
-        self.assertIsNotNone(shop._find_item(gifts, [F.shiny_discount, F.shiny_gift_jewelry, F.shiny_gift_tea]))
+        self.assertGreater(shop._find_item(gifts, shop.GIFT, [[F.shiny_discount]]).center()[1], 215)
+        self.assertIsNone(shop._find_item(gifts, shop.GIFT, [jewelry]))
+        self.assertIsNotNone(shop._find_item(gifts, shop.GIFT, [jewelry, tea]))
 
     def test_gift_switch_and_selection(self):
         task, shop = self.task, self.shop
@@ -143,7 +149,9 @@ class TestShinyTreasure(unittest.TestCase):
             shop._wait_page.assert_called_with(shop.KIBO)
         task.config = {"购买礼物": True, "水晶饰品套装": True, "特制花草茶": True}
         shop.run()
-        shop._buy_page.assert_called_with(shop.GIFT, [F.shiny_discount, F.shiny_gift_jewelry, F.shiny_gift_tea])
+        shop._buy_page.assert_called_with(
+            shop.GIFT, [[F.shiny_discount, F.shiny_gift_jewelry], [F.shiny_discount, F.shiny_gift_tea]]
+        )
 
     def test_slider_positions(self):
         task, shop = self.task, self.shop

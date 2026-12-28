@@ -56,26 +56,29 @@ class ShinyTreasureShop:
             if current in self.CATEGORIES:
                 self.task.click(0.07, target / 1080, after_sleep=1)
 
-    def _find_item(self, frame, features: list[FeatureList]):
-        """以折扣标记定位商品，仅在同一张商品卡内检查任选一个目标图标。"""
-        area = self.task.box_of_screen(0.13, 0.09, 0.94, 0.80)
-        badge, *targets = features
-        if not targets:
+    def _find_item(self, frame, page: int, groups: list[list[FeatureList]]):
+        """每组以折扣标记定位商品，同一张卡内满足任一组的全部模板即可。"""
+        # 礼物页停在列表底部，上方仍露出珍品道具。
+        offset = 0.11 if page == self.GIFT else 0
+        area = self.task.box_of_screen(0.13, 0.09 + offset, 0.94, 0.80 + offset)
+        badge = FeatureList.shiny_discount
+        if [badge] in groups:
             return self.task.find_one(badge, box=area, frame=frame)
         for item in self.task.find_feature(badge, box=area, frame=frame):
             x, y = item.center()
             left, top = x / self.task.width, y / self.task.height
             card = self.task.box_of_screen(left, top, left + 210 / 1920, top + 200 / 1080)
-            if any(self.task.find_one(key, box=card, frame=frame) for key in targets):
-                return item
+            for first, *targets in groups:
+                if first == badge and all(self.task.find_one(key, box=card, frame=frame) for key in targets):
+                    return item
         return None
 
-    def _buy_page(self, page: int, features: list[FeatureList]) -> bool:
+    def _buy_page(self, page: int, groups: list[list[FeatureList]]) -> bool:
         """购买当前分类的可见商品，连续 2 秒未找到目标时结束。
 
         Args:
             page: 允许点击商品的分类。
-            features: 首项为折扣标记，其余图标匹配任意一个即可。
+            groups: 每组以折扣标记开头，组内全部匹配，组间任选一组。
 
         Returns:
             当前分类完成时返回 True，购买重试耗尽时返回 False，停止后续采购。
@@ -97,7 +100,7 @@ class ShinyTreasureShop:
             elif current == self.PURCHASE:
                 idle_since = None
                 self.task.click(0.762, 0.57)
-            elif current == page and (item := self._find_item(frame, features)):
+            elif current == page and (item := self._find_item(frame, page, groups)):
                 idle_since = None
                 attempts = 0
                 self.task.click_box(item)
@@ -117,18 +120,22 @@ class ShinyTreasureShop:
             raise TaskDisabledException()
 
         pages = [
-            (self.CHARACTER, [FeatureList.shiny_discount]),
-            (self.CARDS, [FeatureList.shiny_discount, FeatureList.shiny_rainbow]),
-            (self.KIBO, [FeatureList.shiny_discount]),
+            (self.CHARACTER, [[FeatureList.shiny_discount]]),
+            (self.CARDS, [[FeatureList.shiny_discount, FeatureList.shiny_rainbow]]),
+            (self.KIBO, [[FeatureList.shiny_discount]]),
         ]
         if self.task.config.get("购买礼物", False):
-            gifts = [icon for name, icon in self.GIFTS.items() if self.task.config.get(name, False)]
+            gifts = [
+                [FeatureList.shiny_discount, icon]
+                for name, icon in self.GIFTS.items()
+                if self.task.config.get(name, False)
+            ]
             if gifts:
-                pages.append((self.GIFT, [FeatureList.shiny_discount, *gifts]))
+                pages.append((self.GIFT, gifts))
 
-        for page, features in pages:
+        for page, groups in pages:
             self._wait_page(page)
-            if not self._buy_page(page, features):
+            if not self._buy_page(page, groups):
                 break
         for frame in self.task.loop(10):
             if frame is None:
