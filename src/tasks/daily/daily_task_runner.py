@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable
 from ok.task.exceptions import FinishedException, TaskDisabledException
 
 from src.home.scheduler import CommitConflictError
+from src.interaction.key import InputReleaseError
 from src.tasks.account_session import check_terminal_account
 from src.tasks.daily.daily_queue import DailyQueue
 from src.tasks.home_production import ProductionJob, has_production_work
@@ -219,10 +220,18 @@ class DailyTaskRunner:
         self.task.ensure_main(**self.ensure_main_kwargs)
         try:
             result = func()
-        except (TaskDisabledException, FinishedException, CommitConflictError):
+        except (TaskDisabledException, FinishedException, InputReleaseError, CommitConflictError):
             raise
         except Exception as exc:
-            self._finish_task(key, str(exc) or type(exc).__name__)
+            message = str(exc) or type(exc).__name__
+            ctx = vars(self.task).get("queue_context")
+            review = ctx.pending_review if ctx else ""
+            if review and review != message:
+                message = f"{message}\n{review}"
+            self._finish_task(key, message)
+            # 复核信息已归入当前账号的失败记录，避免带入下一项或下一个账号。
+            if ctx and review:
+                ctx.pending_review = ""
             return False
 
         if isinstance(result, ProductionJob):
