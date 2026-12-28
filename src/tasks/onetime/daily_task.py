@@ -4,7 +4,6 @@ from src.core.base_game_task import BaseGameTask
 from src.core.config_migration import migrate_home_daily
 from src.core.trigger_suspension import suspend_trigger_tasks
 from src.core.user_data import REPORTS_DIR
-from src.home.hatch import HatchClaimFailed
 from src.icons import Icons
 from src.tasks.daily.account_mixin import AccountMixin
 from src.tasks.daily.daily_feature import DailyFeature
@@ -96,17 +95,6 @@ class DailyTask(AccountMixin, BaseGameTask):
             return False
         return not any(self.config.get(key, False) for key, _ in self.build_task_plan())
 
-    def _run_incubation(self):
-        try:
-            return self.incubate.run()
-        except HatchClaimFailed as exc:
-            # 保留失败现场。只有成功归位才允许后续任务继续。
-            self.screenshot("DailyTask_HatchClaimFailed")
-            if self.daily_runner is not None:
-                self.daily_runner.set_task_failure(str(exc), screenshot_taken=True)
-            self.ensure_main(time_out=30)
-            return False
-
     def _run_home_step(self, feature):
         assert self.daily_runner is not None
         return feature.run(issued=self.daily_runner.home_issued)
@@ -119,7 +107,7 @@ class DailyTask(AccountMixin, BaseGameTask):
         """
         return [
             (self.home_daily.switch_key, lambda: self._run_home_step(self.home_daily)),
-            (self.incubate.switch_key, self._run_incubation),
+            self.incubate.plan_item(),
             # 委托每日在前：战斗会推进日常/周常活跃与大月卡任务进度
             self.commission_daily.plan_item(),
             # 把委托战斗产生的活跃度、任务进度一并领走

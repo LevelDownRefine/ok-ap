@@ -52,10 +52,11 @@ class TestDailySummaryStatus(unittest.TestCase):
         self.assertIs(caught.exception, error)
         return runner
 
-    def test_default_home_timeout_does_not_count_unchecked_switches_as_disabled(self):
+    def test_failed_recovery_leaves_unchecked_switches_pending(self):
         self.task.config.update(dict.fromkeys(KEYS[1:], False))
         error = WaitFailedException()
-        self.actions[0].side_effect = error
+        self.actions[0].side_effect = WaitFailedException("shop")
+        self.task.ensure_main.side_effect = [None, error]
         runner = self.run_raising(error)
         per_round, lines = self.assert_round(runner, (0, 1, 0, 0, 2))
         self.assertEqual(per_round["failed"], [KEYS[0]])
@@ -81,14 +82,24 @@ class TestDailySummaryStatus(unittest.TestCase):
         self.assertEqual(runner.final_summary["failure_details"], {})
         self.actions[0].assert_not_called()
 
-    def test_middle_timeout_keeps_next_task_unprocessed(self):
-        error = WaitFailedException("navigation")
-        self.actions[1].side_effect = error
-        runner = self.run_raising(error)
-        per_round, _ = self.assert_round(runner, (1, 1, 0, 0, 1))
+    def test_middle_timeout_recovers_and_preserves_reason(self):
+        self.actions[1].side_effect = WaitFailedException("navigation")
+        runner = DailyTaskRunner(self.task, self.plan)
+        runner.run()
+        per_round, _ = self.assert_round(runner, (2, 1, 0, 0, 0))
         self.assertEqual(per_round["failed"], [KEYS[1]])
-        self.assertEqual(per_round["all"], [KEYS[2]])
-        self.actions[2].assert_not_called()
+        self.assertEqual(runner.failure_details[""][KEYS[1]], "navigation")
+        self.task.screenshot.assert_called_once()
+        self.task.ensure_main.assert_any_call(time_out=30)
+        self.actions[2].assert_called_once()
+
+    def test_pending_review_prevents_recovery(self):
+        self.task.queue_context = SimpleNamespace(checkpoint={}, pending_review="核对付款")
+        error = WaitFailedException("payment")
+        self.actions[0].side_effect = error
+        self.run_raising(error)
+        self.task.ensure_main.assert_called_once_with(time_out=90)
+        self.actions[1].assert_not_called()
 
     def test_ensure_main_exception_marks_the_selected_task(self):
         error = WaitFailedException("ensure main")

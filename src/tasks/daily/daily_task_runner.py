@@ -6,7 +6,7 @@ import contextlib
 import time
 from collections.abc import Callable, Iterable
 
-from ok.task.exceptions import FinishedException, TaskDisabledException
+from ok.task.exceptions import CannotFindException, FinishedException, TaskDisabledException, WaitFailedException
 
 from src.tasks.account_session import check_terminal_account
 from src.tasks.daily.daily_queue import DailyQueue
@@ -216,7 +216,17 @@ class DailyTaskRunner:
         self.final_summary["current_task"] = key
         self.task.log_info(self._tr("开始任务: {key}").format(key=self._tr(key)))
         self.task.ensure_main(**self.ensure_main_kwargs)
-        result = func()
+        try:
+            result = func()
+        except (WaitFailedException, CannotFindException, TimeoutError) as exc:
+            ctx = vars(self.task).get("queue_context")
+            if ctx and ctx.pending_review:
+                raise
+            # 先保留现场，归位失败时由外层中止本轮。
+            self.task.screenshot(f"DailyTask_FailTask_{key}")
+            self.set_task_failure(str(exc) or type(exc).__name__, screenshot_taken=True)
+            self.task.ensure_main(time_out=30)
+            result = False
 
         if isinstance(result, ProductionJob):
             check_terminal_account(self.task, result.terminal)
@@ -271,7 +281,7 @@ class DailyTaskRunner:
         return True
 
     def run(self, repeat_times: int = 1):
-        """按清单顺序执行全部任务项，异常在记录与截图后继续向外传播。"""
+        """按清单顺序执行，子任务超时归位后继续，无法恢复的异常向外传播。"""
         self.task.log_info(self._tr("开始执行日常任务..."), notify=True)
         self.final_summary["status"] = "运行中"
         rounds = self._iter_rounds(repeat_times)

@@ -261,7 +261,7 @@ class TestHomeDailyFlow(unittest.TestCase):
             [
                 call.ensure_main(time_out=90),
                 call.hatch(),
-                call.screenshot("DailyTask_HatchClaimFailed"),
+                call.screenshot("DailyTask_FailTask_孵化奇波"),
                 call.ensure_main(time_out=30),
                 call.ensure_main(time_out=90),
                 call.followup(),
@@ -300,7 +300,7 @@ class TestHomeDailyFlow(unittest.TestCase):
 
     def test_cancellation_and_unrelated_errors_are_not_recovered_as_hatch_failures(self):
         daily = self._daily_with_followup()
-        for error in (TaskDisabledException(), WaitFailedException("进入建筑超时")):
+        for error in (TaskDisabledException(), ValueError("配置错误")):
             with self.subTest(error=type(error)):
                 self.steps.reset_mock()
                 self.steps.hatch.side_effect = error
