@@ -6,6 +6,19 @@ from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_home_shiny_treasure, page_main
 
+GIFTS = {
+    "水晶饰品套装": FeatureList.shiny_gift_jewelry,
+    "桌上游戏组合": FeatureList.shiny_gift_games,
+    "皮革手帐本": FeatureList.shiny_gift_journal,
+    "烤肉饭兑换券": FeatureList.shiny_gift_voucher,
+    "特制花草茶": FeatureList.shiny_gift_tea,
+    "冷香蜡烛": FeatureList.shiny_gift_candle,
+    "苗鸡玩偶": FeatureList.shiny_gift_plush,
+    "满盛果篮": FeatureList.shiny_gift_fruit,
+    "手捧花束": FeatureList.shiny_gift_bouquet,
+    "红宝虫手帕": FeatureList.shiny_gift_hanky,
+}
+
 
 class ShinyTreasureShop:
     """在家园每日中购买折扣商品，星结卡只买幻彩。"""
@@ -45,16 +58,16 @@ class ShinyTreasureShop:
                 self.task.click(0.07, target / 1080, after_sleep=1)
 
     def _find_item(self, frame, features: list[FeatureList]):
-        """以折扣标记定位商品，仅在同一张商品卡内检查其余模板。"""
+        """以折扣标记定位商品，仅在同一张商品卡内检查任选一个目标图标。"""
         area = self.task.box_of_screen(0.13, 0.09, 0.94, 0.80)
-        badge, *required = features
-        if not required:
+        badge, *targets = features
+        if not targets:
             return self.task.find_one(badge, box=area, frame=frame)
         for item in self.task.find_feature(badge, box=area, frame=frame):
             x, y = item.center()
             left, top = x / self.task.width, y / self.task.height
             card = self.task.box_of_screen(left, top, left + 210 / 1920, top + 200 / 1080)
-            if all(self.task.find_one(key, box=card, frame=frame) for key in required):
+            if any(self.task.find_one(key, box=card, frame=frame) for key in targets):
                 return item
         return None
 
@@ -63,7 +76,7 @@ class ShinyTreasureShop:
 
         Args:
             page: 允许点击商品的分类。
-            features: 首项为折扣标记，其余为该商品必须匹配的模板。
+            features: 首项为折扣标记，其余图标匹配任意一个即可。
 
         Returns:
             当前分类完成时返回 True，购买重试耗尽时返回 False，停止后续采购。
@@ -100,15 +113,21 @@ class ShinyTreasureShop:
         return True
 
     def run(self) -> None:
-        """家园中枢 → 闪亮奇珍 → 角色养成 → 幻彩星结卡 → 奇波养成。"""
+        """家园中枢 → 闪亮奇珍 → 角色养成 → 幻彩星结卡 → 奇波养成 → 可选礼物。"""
         if not self.task.ui_ensure(page_home_shiny_treasure):
             raise TaskDisabledException()
 
-        for page, features in (
+        pages = [
             (self.CHARACTER, [FeatureList.shiny_discount]),
             (self.CARDS, [FeatureList.shiny_discount, FeatureList.shiny_rainbow]),
             (self.KIBO, [FeatureList.shiny_discount]),
-        ):
+        ]
+        if self.task.config.get("购买礼物", False):
+            gifts = [icon for name, icon in GIFTS.items() if self.task.config.get(name, False)]
+            if gifts:
+                pages.append((self.GIFT, [FeatureList.shiny_discount, *gifts]))
+
+        for page, features in pages:
             self._wait_page(page)
             if not self._buy_page(page, features):
                 break

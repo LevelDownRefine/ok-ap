@@ -9,13 +9,13 @@ from src.config import config
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList as F
 from src.data.page import page_home, page_home_shiny_treasure, page_main
-from src.home.shiny_treasure import ShinyTreasureShop
+from src.home.shiny_treasure import GIFTS, ShinyTreasureShop
 from tests.test_home_fixtures import screen_executor
 
 
 class TestShinyTreasure(unittest.TestCase):
     def setUp(self):
-        self.task = Mock(is_loading_screen=Mock(return_value=False))
+        self.task = Mock(config={}, is_loading_screen=Mock(return_value=False))
         self.shop = ShinyTreasureShop(self.task)
 
     def test_stop_shopping_after_three_failed_purchases(self):
@@ -119,6 +119,31 @@ class TestShinyTreasure(unittest.TestCase):
         cards[170:230, 270:328] = 0
         self.assertIsNone(shop._find_item(cards, required))
         self.assertEqual(shop._get_page(cv2.imread("ok_templates/shiny_48-26.png")), shop.PURCHASE_MAX)
+
+        gifts = cv2.imread("ok_templates/shiny_gifts.png")
+        assert gifts is not None
+        self.assertEqual(shop._get_page(gifts), shop.GIFT)
+        for i, icon in enumerate(GIFTS.values()):
+            with self.subTest(icon=icon):
+                x, y = shop._find_item(gifts, [F.shiny_discount, icon]).center()
+                self.assertAlmostEqual(x, 298 + 257 * (i % 6), delta=3)
+                self.assertAlmostEqual(y, 324 + 360 * (i // 6), delta=3)
+        gifts[290:355, 265:330] = 0
+        self.assertIsNone(shop._find_item(gifts, [F.shiny_discount, F.shiny_gift_jewelry]))
+        self.assertIsNotNone(shop._find_item(gifts, [F.shiny_discount, F.shiny_gift_jewelry, F.shiny_gift_tea]))
+
+    def test_gift_switch_and_selection(self):
+        task, shop = self.task, self.shop
+        shop._wait_page = Mock()
+        shop._buy_page = Mock(return_value=True)
+        task.loop = Mock(return_value=[])
+        for settings in ({"水晶饰品套装": True}, {"购买礼物": True}):
+            task.config = settings
+            shop.run()
+            shop._wait_page.assert_called_with(shop.KIBO)
+        task.config = {"购买礼物": True, "水晶饰品套装": True, "特制花草茶": True}
+        shop.run()
+        shop._buy_page.assert_called_with(shop.GIFT, [F.shiny_discount, F.shiny_gift_jewelry, F.shiny_gift_tea])
 
     def test_slider_positions(self):
         task, shop = self.task, self.shop
