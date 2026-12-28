@@ -218,21 +218,7 @@ class DailyTaskRunner:
         self.final_summary["current_task"] = key
         self.task.log_info(self._tr("开始任务: {key}").format(key=self._tr(key)))
         self.task.ensure_main(**self.ensure_main_kwargs)
-        try:
-            result = func()
-        except (TaskDisabledException, FinishedException, InputReleaseError, CommitConflictError):
-            raise
-        except Exception as exc:
-            message = str(exc) or type(exc).__name__
-            ctx = vars(self.task).get("queue_context")
-            review = ctx.pending_review if ctx else ""
-            if review and review != message:
-                message = f"{message}\n{review}"
-            self._finish_task(key, message)
-            # 复核信息已归入当前账号的失败记录，避免带入下一项或下一个账号。
-            if ctx and review:
-                ctx.pending_review = ""
-            return False
+        result = func()
 
         if isinstance(result, ProductionJob):
             check_terminal_account(self.task, result.terminal)
@@ -259,11 +245,26 @@ class DailyTaskRunner:
         self.current_task_key = None
         self.final_summary["current_task"] = ""
 
+    def _execute_standalone(self, key, func, predicate=None):
+        """独立日常只跳过子任务内部的普通异常，归位和制作交接失败仍中止。"""
+
+        def run_step():
+            try:
+                return func()
+            except (TaskDisabledException, FinishedException, InputReleaseError, CommitConflictError):
+                raise
+            except Exception as exc:
+                self.task.logger.exception(f"日常任务执行失败: {key}")
+                self.set_task_failure(str(exc) or type(exc).__name__, task_name=key)
+                return False
+
+        return self.execute_task(key, run_step, predicate)
+
     def _run_round(self):
         ctx = vars(self.task).get("queue_context")
         if ctx is None:
             self._queue = DailyQueue(self.task, self.task_items)
-            self._queue.run(self.execute_task, self._finish_task)
+            self._queue.run(self._execute_standalone, self._finish_task)
             self._queue = None
             return True
 
@@ -287,7 +288,7 @@ class DailyTaskRunner:
         return True
 
     def run(self, repeat_times: int = 1):
-        """按清单顺序执行，普通子任务异常记为失败并继续，控制信号和账本安全异常向外传播。"""
+        """独立运行时跳过普通子任务异常，作为队列成员时交由外层处理。"""
         self.task.log_info(self._tr("开始执行日常任务..."), notify=True)
         self.final_summary["status"] = "运行中"
         rounds = self._iter_rounds(repeat_times)

@@ -9,6 +9,7 @@ from ok.task.exceptions import FinishedException, TaskDisabledException, WaitFai
 
 from src.home.scheduler import CommitConflictError
 from src.interaction.key import InputReleaseError
+from src.interaction.mouse import InputFocusError
 from src.tasks.account_session import check_terminal_account
 from src.tasks.daily.daily_summary import build_summary_lines
 from src.tasks.daily.daily_task_runner import DailyTaskRunner
@@ -26,6 +27,7 @@ class TestDailySummaryStatus(unittest.TestCase):
             loop=lambda **_: iter(range(20)),
             config=dict.fromkeys(KEYS, True),
             tr=str,
+            logger=Mock(),
             log_info=Mock(),
             info_set=Mock(),
             ensure_main=Mock(),
@@ -96,41 +98,34 @@ class TestDailySummaryStatus(unittest.TestCase):
         self.assertEqual(self.task.ensure_main.call_count, 3)
         self.actions[2].assert_called_once()
 
-    def test_pending_review_is_recorded_before_queue_boundary(self):
-        ctx = SimpleNamespace(checkpoint={}, pending_review="核对付款", boundary=Mock(return_value=False))
+    def test_queue_receives_focus_error_before_navigation(self):
+        ctx = SimpleNamespace(checkpoint={}, pending_review="", boundary=Mock())
         self.task.queue_context = ctx
-        self.actions[0].side_effect = RuntimeError("payment")
-        self.task.screenshot.side_effect = lambda _: self.assertEqual(ctx.pending_review, "核对付款")
-        ctx.boundary.side_effect = lambda *args, **kwargs: self.assertEqual(ctx.pending_review, "")
-        runner = DailyTaskRunner(self.task, self.plan)
-        runner.run()
-        self.assertEqual(runner.failure_details[""][KEYS[0]], "payment\n核对付款")
-        self.task.screenshot.assert_called_once_with(f"DailyTask_FailTask_{KEYS[0]}")
-        self.actions[1].assert_called_once()
-        self.assertEqual(ctx.boundary.call_count, len(KEYS))
+        self.actions[0].side_effect = error = InputFocusError("focus")
+        self.run_raising(error)
+        self.task.ensure_main.assert_called_once_with(time_out=90)
+        ctx.boundary.assert_not_called()
+        self.actions[1].assert_not_called()
 
-    def test_review_stays_with_failed_account(self):
+    def test_pending_review_stops_multi_account_before_next_step(self):
         ctx = SimpleNamespace(pending_review="")
         self.task.queue_context = ctx
         self.task.config["多账户模式"] = True
+        error = TimeoutError("timeout")
 
         def accounts(**_):
-            for index, account in enumerate(("a", "b")):
-                self.task.current_account_id = account
-                yield index, 2
+            yield 0, 2
+            self.fail("不应切换到下一个账号")
 
         def claim():
-            if self.task.current_account_id == "a":
-                ctx.pending_review = "核对委托"
-                raise TimeoutError("timeout")
+            ctx.pending_review = "核对委托"
+            raise error
 
         self.task.iter_multi_account_context = accounts
         self.actions[0].side_effect = claim
-        self.actions[1].side_effect = lambda: self.assertEqual(ctx.pending_review, "")
-        runner = DailyTaskRunner(self.task, self.plan)
-        runner.run()
-        self.assertEqual(runner.failure_details, {"a": {KEYS[0]: "timeout\n核对委托"}})
-        self.assertEqual(self.actions[1].call_count, 2)
+        self.run_raising(error)
+        self.assertEqual(ctx.pending_review, "核对委托")
+        self.actions[1].assert_not_called()
 
     def test_input_release_error_stops_daily(self):
         error = InputReleaseError("held key")
@@ -162,6 +157,7 @@ class TestDailySummaryStatus(unittest.TestCase):
         runner = DailyTaskRunner(self.task, self.plan)
         runner.run()
         self.assert_round(runner, (2, 1, 0, 0, 0))
+        self.task.logger.exception.assert_called_once()
         self.assertEqual(runner.failure_details[""][KEYS[0]], "ValueError")
         self.task.screenshot.assert_called_once_with(f"DailyTask_FailTask_{KEYS[0]}")
         self.actions[1].assert_called_once()

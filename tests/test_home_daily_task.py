@@ -261,7 +261,8 @@ class TestHomeDailyFlow(unittest.TestCase):
             [
                 call.ensure_main(time_out=90),
                 call.hatch(),
-                call.screenshot("DailyTask_FailTask_孵化奇波"),
+                call.screenshot("DailyTask_HatchClaimFailed"),
+                call.ensure_main(time_out=30),
                 call.ensure_main(time_out=90),
                 call.followup(),
             ],
@@ -274,7 +275,11 @@ class TestHomeDailyFlow(unittest.TestCase):
     def test_failed_return_to_main_stops_daily(self):
         daily = self._daily_with_followup()
         self.steps.hatch.side_effect = HatchClaimFailed()
-        self.steps.ensure_main.side_effect = [None, WaitFailedException("归位失败")]
+        self.steps.ensure_main.side_effect = [
+            None,
+            WaitFailedException("孵化归位超时"),
+            WaitFailedException("归位失败"),
+        ]
         with self.assertRaisesRegex(WaitFailedException, "归位失败"):
             daily.run()
         self.steps.followup.assert_not_called()
