@@ -1,10 +1,17 @@
 """闪亮奇珍折扣采购。"""
 
+from typing import TypedDict
+
 from ok import TaskDisabledException
 
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_home_shiny_treasure, page_main
+
+
+class ItemRule(TypedDict):
+    badge: FeatureList
+    requires: list[FeatureList]
 
 
 class ShinyTreasureShop:
@@ -56,29 +63,33 @@ class ShinyTreasureShop:
             if current in self.CATEGORIES:
                 self.task.click(0.07, target / 1080, after_sleep=1)
 
-    def _find_item(self, frame, page: int, groups: list[list[FeatureList]]):
+    def _find_item(self, frame, page: int, rules: list[ItemRule]):
         """每组以折扣标记定位商品，同一张卡内满足任一组的全部模板即可。"""
         # 礼物页停在列表底部，上方仍露出珍品道具。
         offset = 0.11 if page == self.GIFT else 0
         area = self.task.box_of_screen(0.13, 0.09 + offset, 0.94, 0.80 + offset)
-        badge = FeatureList.shiny_discount
-        if [badge] in groups:
-            return self.task.find_one(badge, box=area, frame=frame)
-        for item in self.task.find_feature(badge, box=area, frame=frame):
-            x, y = item.center()
-            left, top = x / self.task.width, y / self.task.height
-            card = self.task.box_of_screen(left, top, left + 210 / 1920, top + 200 / 1080)
-            for first, *targets in groups:
-                if first == badge and all(self.task.find_one(key, box=card, frame=frame) for key in targets):
+        # 同一标记只搜索一次，多个礼物共用匹配结果。
+        by_badge: dict[FeatureList, list[list[FeatureList]]] = {}
+        for rule in rules:
+            by_badge.setdefault(rule["badge"], []).append(rule["requires"])
+        for badge, alternatives in by_badge.items():
+            for item in self.task.find_feature(badge, box=area, frame=frame):
+                if [] in alternatives:
                     return item
+                x, y = item.center()
+                left, top = x / self.task.width, y / self.task.height
+                card = self.task.box_of_screen(left, top, left + 210 / 1920, top + 200 / 1080)
+                for targets in alternatives:
+                    if all(self.task.find_one(key, box=card, frame=frame) for key in targets):
+                        return item
         return None
 
-    def _buy_page(self, page: int, groups: list[list[FeatureList]]) -> bool:
+    def _buy_page(self, page: int, rules: list[ItemRule]) -> bool:
         """购买当前分类的可见商品，连续 2 秒未找到目标时结束。
 
         Args:
             page: 允许点击商品的分类。
-            groups: 每组以折扣标记开头，组内全部匹配，组间任选一组。
+            rules: 匹配任一规则即可，定位标记和所有附加模板必须在同一张卡内。
 
         Returns:
             当前分类完成时返回 True，购买重试耗尽时返回 False，停止后续采购。
@@ -100,7 +111,7 @@ class ShinyTreasureShop:
             elif current == self.PURCHASE:
                 idle_since = None
                 self.task.click(0.762, 0.57)
-            elif current == page and (item := self._find_item(frame, page, groups)):
+            elif current == page and (item := self._find_item(frame, page, rules)):
                 idle_since = None
                 attempts = 0
                 self.task.click_box(item)
@@ -119,23 +130,24 @@ class ShinyTreasureShop:
         if not self.task.ui_ensure(page_home_shiny_treasure):
             raise TaskDisabledException()
 
-        pages = [
-            (self.CHARACTER, [[FeatureList.shiny_discount]]),
-            (self.CARDS, [[FeatureList.shiny_discount, FeatureList.shiny_rainbow]]),
-            (self.KIBO, [[FeatureList.shiny_discount]]),
+        discount = FeatureList.shiny_discount
+        pages: list[tuple[int, list[ItemRule]]] = [
+            (self.CHARACTER, [{"badge": discount, "requires": []}]),
+            (self.CARDS, [{"badge": discount, "requires": [FeatureList.shiny_rainbow]}]),
+            (self.KIBO, [{"badge": discount, "requires": []}]),
         ]
         if self.task.config.get("购买礼物", False):
-            gifts = [
-                [FeatureList.shiny_discount, icon]
+            gifts: list[ItemRule] = [
+                {"badge": discount, "requires": [icon]}
                 for name, icon in self.GIFTS.items()
                 if self.task.config.get(name, False)
             ]
             if gifts:
                 pages.append((self.GIFT, gifts))
 
-        for page, groups in pages:
+        for page, rules in pages:
             self._wait_page(page)
-            if not self._buy_page(page, groups):
+            if not self._buy_page(page, rules):
                 break
         for frame in self.task.loop(10):
             if frame is None:
