@@ -8,9 +8,10 @@ from unittest.mock import Mock, patch
 from ok.task.exceptions import FinishedException, TaskDisabledException, WaitFailedException
 
 from src.home.scheduler import CommitConflictError
-from src.tasks.account_session import AccountMismatchError, check_terminal_account
+from src.tasks.account_session import check_terminal_account
 from src.tasks.daily.daily_summary import build_summary_lines
 from src.tasks.daily.daily_task_runner import DailyTaskRunner
+from src.tasks.home_production import ProductionJob
 
 KEYS = ("家园每日", "委托每日", "每日收菜")
 STATES = ("success", "failed", "aborted", "skipped", "all")
@@ -106,13 +107,20 @@ class TestDailySummaryStatus(unittest.TestCase):
         self.task.screenshot.assert_called_once_with(f"DailyTask_FailTask_{KEYS[0]}")
         self.actions[1].assert_not_called()
 
-    def test_account_mismatch_stops_remaining_tasks(self):
+    def test_account_mismatch_skips_only_current_task(self):
         self.task.current_account_id = "first"
-        self.actions[0].side_effect = lambda: check_terminal_account(self.task, SimpleNamespace(account="other"))
+        terminal = Mock(account="other")
+        self.actions[0].side_effect = lambda: check_terminal_account(self.task, terminal)
+        self.actions[1].return_value = ProductionJob(terminal)
         runner = DailyTaskRunner(self.task, self.plan)
-        with self.assertRaises(AccountMismatchError):
-            runner.run()
-        self.actions[1].assert_not_called()
+        runner.run()
+        status, _ = self.assert_round(runner, (1, 2, 0, 0, 0))
+        self.assertEqual(status["failed"], list(KEYS[:2]))
+        for key in KEYS[:2]:
+            self.assertIn("家园终端的归属", runner.failure_details["first"][key])
+            self.task.screenshot.assert_any_call(f"DailyTask_FailTask_{key}")
+        terminal.read.assert_not_called()
+        self.actions[2].assert_called_once()
 
     def test_unexpected_error_is_recorded_and_skipped(self):
         self.actions[0].side_effect = ValueError()

@@ -4,13 +4,9 @@ from src.account.store import account_key
 from src.home.terminal import HomeTerminal
 
 
-class AccountMismatchError(RuntimeError):
-    """当前账号与家园终端归属不一致。"""
-
-
 def check_terminal_account(task, terminal):
     if account_key(task.current_account_id) != terminal.account:
-        raise AccountMismatchError(task.tr("请核对账号与家园终端的归属。"))
+        raise RuntimeError(task.tr("请核对账号与家园终端的归属。"))
 
 
 def task_terminal(task):

@@ -9,7 +9,7 @@ from collections.abc import Callable, Iterable
 from ok.task.exceptions import FinishedException, TaskDisabledException
 
 from src.home.scheduler import CommitConflictError
-from src.tasks.account_session import AccountMismatchError, check_terminal_account
+from src.tasks.account_session import check_terminal_account
 from src.tasks.daily.daily_queue import DailyQueue
 from src.tasks.home_production import ProductionJob, has_production_work
 
@@ -219,14 +219,15 @@ class DailyTaskRunner:
         self.task.ensure_main(**self.ensure_main_kwargs)
         try:
             result = func()
-        except (TaskDisabledException, FinishedException, AccountMismatchError, CommitConflictError):
+            if isinstance(result, ProductionJob):
+                check_terminal_account(self.task, result.terminal)
+        except (TaskDisabledException, FinishedException, CommitConflictError):
             raise
         except Exception as exc:
             self._finish_task(key, str(exc) or type(exc).__name__)
             return False
 
         if isinstance(result, ProductionJob):
-            check_terminal_account(self.task, result.terminal)
             if ctx := vars(self.task).get("queue_context"):
                 if not self._is_multi_account() and has_production_work(result.terminal.read()):
                     ctx.queue.request_production(time.time())
