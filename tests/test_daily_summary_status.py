@@ -7,6 +7,8 @@ from unittest.mock import Mock, patch
 
 from ok.task.exceptions import FinishedException, TaskDisabledException, WaitFailedException
 
+from src.home.scheduler import CommitConflictError
+from src.tasks.account_session import AccountMismatchError, check_terminal_account
 from src.tasks.daily.daily_summary import build_summary_lines
 from src.tasks.daily.daily_task_runner import DailyTaskRunner
 
@@ -52,18 +54,17 @@ class TestDailySummaryStatus(unittest.TestCase):
         self.assertIs(caught.exception, error)
         return runner
 
-    def test_failed_recovery_leaves_unchecked_switches_pending(self):
+    def test_commit_conflict_leaves_unchecked_switches_pending(self):
         self.task.config.update(dict.fromkeys(KEYS[1:], False))
-        error = WaitFailedException()
-        self.actions[0].side_effect = WaitFailedException("shop")
-        self.task.ensure_main.side_effect = [None, error]
+        error = CommitConflictError()
+        self.actions[0].side_effect = error
         runner = self.run_raising(error)
         per_round, lines = self.assert_round(runner, (0, 1, 0, 0, 2))
         self.assertEqual(per_round["failed"], [KEYS[0]])
         self.assertEqual(per_round["all"], list(KEYS[1:]))
         self.assertEqual(runner.final_summary["all_fail_tasks"], [(1, [KEYS[0]])])
         self.assertEqual(lines[lines.index("未处理任务:") + 1], f"  {KEYS[1]}, {KEYS[2]}")
-        self.assertEqual(runner.final_summary["exception"], "WaitFailedException")
+        self.assertEqual(runner.final_summary["exception"], "CommitConflictError")
 
     def test_normal_default_and_all_disabled(self):
         for enabled, expected in ((True, (1, 0, 0, 2, 0)), (False, (0, 0, 0, 3, 0))):
@@ -90,16 +91,37 @@ class TestDailySummaryStatus(unittest.TestCase):
         self.assertEqual(per_round["failed"], [KEYS[1]])
         self.assertEqual(runner.failure_details[""][KEYS[1]], "navigation")
         self.task.screenshot.assert_called_once()
-        self.task.ensure_main.assert_any_call(time_out=30)
+        self.assertEqual(self.task.ensure_main.call_count, 3)
         self.actions[2].assert_called_once()
 
-    def test_pending_review_prevents_recovery(self):
-        self.task.queue_context = SimpleNamespace(checkpoint={}, pending_review="核对付款")
-        error = WaitFailedException("payment")
-        self.actions[0].side_effect = error
-        self.run_raising(error)
-        self.task.ensure_main.assert_called_once_with(time_out=90)
+    def test_pending_review_is_preserved_for_queue_boundary(self):
+        ctx = SimpleNamespace(checkpoint={}, pending_review="核对付款", boundary=Mock(return_value=True))
+        self.task.queue_context = ctx
+        self.actions[0].side_effect = RuntimeError("payment")
+        runner = DailyTaskRunner(self.task, self.plan)
+        runner.run()
+        self.assertEqual(ctx.pending_review, "核对付款")
+        ctx.boundary.assert_called_once()
+        self.assertEqual(runner.failure_details[""][KEYS[0]], "payment")
+        self.task.screenshot.assert_called_once_with(f"DailyTask_FailTask_{KEYS[0]}")
         self.actions[1].assert_not_called()
+
+    def test_account_mismatch_stops_remaining_tasks(self):
+        self.task.current_account_id = "first"
+        self.actions[0].side_effect = lambda: check_terminal_account(self.task, SimpleNamespace(account="other"))
+        runner = DailyTaskRunner(self.task, self.plan)
+        with self.assertRaises(AccountMismatchError):
+            runner.run()
+        self.actions[1].assert_not_called()
+
+    def test_unexpected_error_is_recorded_and_skipped(self):
+        self.actions[0].side_effect = ValueError()
+        runner = DailyTaskRunner(self.task, self.plan)
+        runner.run()
+        self.assert_round(runner, (2, 1, 0, 0, 0))
+        self.assertEqual(runner.failure_details[""][KEYS[0]], "ValueError")
+        self.task.screenshot.assert_called_once_with(f"DailyTask_FailTask_{KEYS[0]}")
+        self.actions[1].assert_called_once()
 
     def test_ensure_main_exception_marks_the_selected_task(self):
         error = WaitFailedException("ensure main")

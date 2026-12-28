@@ -262,7 +262,6 @@ class TestHomeDailyFlow(unittest.TestCase):
                 call.ensure_main(time_out=90),
                 call.hatch(),
                 call.screenshot("DailyTask_FailTask_孵化奇波"),
-                call.ensure_main(time_out=30),
                 call.ensure_main(time_out=90),
                 call.followup(),
             ],
@@ -298,16 +297,13 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.assertEqual(summary["status"], "部分失败")
         self.assertEqual(summary["per_round"][0]["success"], ["每日收菜"])
 
-    def test_cancellation_and_unrelated_errors_are_not_recovered_as_hatch_failures(self):
+    def test_cancellation_stops_daily_and_standalone_hatch_still_raises(self):
         daily = self._daily_with_followup()
-        for error in (TaskDisabledException(), ValueError("配置错误")):
-            with self.subTest(error=type(error)):
-                self.steps.reset_mock()
-                self.steps.hatch.side_effect = error
-                with self.assertRaises(type(error)):
-                    daily.run()
-                self.steps.ensure_main.assert_called_once_with(time_out=90)
-                self.steps.followup.assert_not_called()
+        self.steps.hatch.side_effect = TaskDisabledException()
+        with self.assertRaises(TaskDisabledException):
+            daily.run()
+        self.steps.ensure_main.assert_called_once_with(time_out=90)
+        self.steps.followup.assert_not_called()
         self.steps.hatch.side_effect = HatchClaimFailed()
         with self.assertRaises(HatchClaimFailed):
             self.incubate.run()

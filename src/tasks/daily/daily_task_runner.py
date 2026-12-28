@@ -6,9 +6,10 @@ import contextlib
 import time
 from collections.abc import Callable, Iterable
 
-from ok.task.exceptions import CannotFindException, FinishedException, TaskDisabledException, WaitFailedException
+from ok.task.exceptions import FinishedException, TaskDisabledException
 
-from src.tasks.account_session import check_terminal_account
+from src.home.scheduler import CommitConflictError
+from src.tasks.account_session import AccountMismatchError, check_terminal_account
 from src.tasks.daily.daily_queue import DailyQueue
 from src.tasks.home_production import ProductionJob, has_production_work
 
@@ -218,15 +219,11 @@ class DailyTaskRunner:
         self.task.ensure_main(**self.ensure_main_kwargs)
         try:
             result = func()
-        except (WaitFailedException, CannotFindException, TimeoutError) as exc:
-            ctx = vars(self.task).get("queue_context")
-            if ctx and ctx.pending_review:
-                raise
-            # 先保留现场，归位失败时由外层中止本轮。
-            self.task.screenshot(f"DailyTask_FailTask_{key}")
-            self.set_task_failure(str(exc) or type(exc).__name__, screenshot_taken=True)
-            self.task.ensure_main(time_out=30)
-            result = False
+        except (TaskDisabledException, FinishedException, AccountMismatchError, CommitConflictError):
+            raise
+        except Exception as exc:
+            self._finish_task(key, str(exc) or type(exc).__name__)
+            return False
 
         if isinstance(result, ProductionJob):
             check_terminal_account(self.task, result.terminal)
@@ -281,7 +278,7 @@ class DailyTaskRunner:
         return True
 
     def run(self, repeat_times: int = 1):
-        """按清单顺序执行，子任务超时归位后继续，无法恢复的异常向外传播。"""
+        """按清单顺序执行，普通子任务异常记为失败并继续，控制信号和账本安全异常向外传播。"""
         self.task.log_info(self._tr("开始执行日常任务..."), notify=True)
         self.final_summary["status"] = "运行中"
         rounds = self._iter_rounds(repeat_times)
