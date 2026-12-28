@@ -1,7 +1,7 @@
 """闪亮奇珍独立采购入口。"""
 
 from src.core.base_game_task import BaseGameTask
-from src.home.shiny_treasure import GIFTS, ShinyTreasureShop
+from src.home.shiny_treasure import ShinyTreasureShop
 from src.icons import Icons
 
 
@@ -14,8 +14,8 @@ class ShinyTreasureTask(BaseGameTask):
         self.description = "按最大数量购买角色养成和奇波养成的折扣商品，星结卡只买幻彩"
         self.icon = Icons.Task
         self.default_config["购买礼物"] = False
-        self.default_config.update(dict.fromkeys(GIFTS, False))
-        self.config_type["购买礼物"] = {"sub_configs": {True: list(GIFTS)}}
+        self.default_config.update(dict.fromkeys(ShinyTreasureShop.GIFTS, False))
+        self.config_type["购买礼物"] = {"sub_configs": {True: list(ShinyTreasureShop.GIFTS)}}
 
     def run(self):
         ShinyTreasureShop(self).run()

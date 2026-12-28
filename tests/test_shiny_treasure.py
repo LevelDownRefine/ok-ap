@@ -9,7 +9,7 @@ from src.config import config
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList as F
 from src.data.page import page_home, page_home_shiny_treasure, page_main
-from src.home.shiny_treasure import GIFTS, ShinyTreasureShop
+from src.home.shiny_treasure import ShinyTreasureShop
 from tests.test_home_fixtures import screen_executor
 
 
@@ -123,7 +123,7 @@ class TestShinyTreasure(unittest.TestCase):
         gifts = cv2.imread("ok_templates/shiny_gifts.png")
         assert gifts is not None
         self.assertEqual(shop._get_page(gifts), shop.GIFT)
-        for i, icon in enumerate(GIFTS.values()):
+        for i, icon in enumerate(ShinyTreasureShop.GIFTS.values()):
             with self.subTest(icon=icon):
                 x, y = shop._find_item(gifts, [F.shiny_discount, icon]).center()
                 self.assertAlmostEqual(x, 298 + 257 * (i % 6), delta=3)

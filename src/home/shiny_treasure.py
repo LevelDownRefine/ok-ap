@@ -6,23 +6,22 @@ from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_home_shiny_treasure, page_main
 
-GIFTS = {
-    "水晶饰品套装": FeatureList.shiny_gift_jewelry,
-    "桌上游戏组合": FeatureList.shiny_gift_games,
-    "皮革手帐本": FeatureList.shiny_gift_journal,
-    "烤肉饭兑换券": FeatureList.shiny_gift_voucher,
-    "特制花草茶": FeatureList.shiny_gift_tea,
-    "冷香蜡烛": FeatureList.shiny_gift_candle,
-    "苗鸡玩偶": FeatureList.shiny_gift_plush,
-    "满盛果篮": FeatureList.shiny_gift_fruit,
-    "手捧花束": FeatureList.shiny_gift_bouquet,
-    "红宝虫手帕": FeatureList.shiny_gift_hanky,
-}
-
 
 class ShinyTreasureShop:
     """在家园每日中购买折扣商品，星结卡只买幻彩。"""
 
+    GIFTS = {
+        "水晶饰品套装": FeatureList.shiny_gift_jewelry,
+        "桌上游戏组合": FeatureList.shiny_gift_games,
+        "皮革手帐本": FeatureList.shiny_gift_journal,
+        "烤肉饭兑换券": FeatureList.shiny_gift_voucher,
+        "特制花草茶": FeatureList.shiny_gift_tea,
+        "冷香蜡烛": FeatureList.shiny_gift_candle,
+        "苗鸡玩偶": FeatureList.shiny_gift_plush,
+        "满盛果篮": FeatureList.shiny_gift_fruit,
+        "手捧花束": FeatureList.shiny_gift_bouquet,
+        "红宝虫手帕": FeatureList.shiny_gift_hanky,
+    }
     CHARACTER, CARDS, KIBO, TREASURE, GIFT = CATEGORIES = (222, 334, 446, 558, 670)
     PURCHASE = -1
     PURCHASE_MAX = -2
@@ -123,7 +122,7 @@ class ShinyTreasureShop:
             (self.KIBO, [FeatureList.shiny_discount]),
         ]
         if self.task.config.get("购买礼物", False):
-            gifts = [icon for name, icon in GIFTS.items() if self.task.config.get(name, False)]
+            gifts = [icon for name, icon in self.GIFTS.items() if self.task.config.get(name, False)]
             if gifts:
                 pages.append((self.GIFT, [FeatureList.shiny_discount, *gifts]))
 
