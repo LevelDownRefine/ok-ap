@@ -107,20 +107,24 @@ class TestDailySummaryStatus(unittest.TestCase):
         self.task.screenshot.assert_called_once_with(f"DailyTask_FailTask_{KEYS[0]}")
         self.actions[1].assert_not_called()
 
-    def test_account_mismatch_skips_only_current_task(self):
+    def test_account_mismatch_inside_subtask_skips_only_current_task(self):
         self.task.current_account_id = "first"
-        terminal = Mock(account="other")
-        self.actions[0].side_effect = lambda: check_terminal_account(self.task, terminal)
-        self.actions[1].return_value = ProductionJob(terminal)
+        self.actions[0].side_effect = lambda: check_terminal_account(self.task, Mock(account="other"))
         runner = DailyTaskRunner(self.task, self.plan)
         runner.run()
-        status, _ = self.assert_round(runner, (1, 2, 0, 0, 0))
-        self.assertEqual(status["failed"], list(KEYS[:2]))
-        for key in KEYS[:2]:
-            self.assertIn("家园终端的归属", runner.failure_details["first"][key])
-            self.task.screenshot.assert_any_call(f"DailyTask_FailTask_{key}")
+        self.assert_round(runner, (2, 1, 0, 0, 0))
+        self.assertIn("家园终端的归属", runner.failure_details["first"][KEYS[0]])
+        self.task.screenshot.assert_called_once_with(f"DailyTask_FailTask_{KEYS[0]}")
+
+    def test_account_mismatch_at_production_handoff_stops_daily(self):
+        self.task.current_account_id = "first"
+        terminal = Mock(account="other")
+        self.actions[0].return_value = ProductionJob(terminal)
+        runner = DailyTaskRunner(self.task, self.plan)
+        with self.assertRaisesRegex(RuntimeError, "家园终端的归属"):
+            runner.run()
         terminal.read.assert_not_called()
-        self.actions[2].assert_called_once()
+        self.actions[1].assert_not_called()
 
     def test_unexpected_error_is_recorded_and_skipped(self):
         self.actions[0].side_effect = ValueError()
