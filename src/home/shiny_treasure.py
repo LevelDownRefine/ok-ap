@@ -63,10 +63,8 @@ class ShinyTreasureShop:
             if current in self.CATEGORIES:
                 self.task.click(0.07, target / 1080, after_sleep=1)
 
-    def _find_item(self, frame, page: int, rules: list[ItemRule]):
+    def _find_item(self, frame, rules: list[ItemRule], offset: float = 0):
         """每组以折扣标记定位商品，同一张卡内满足任一组的全部模板即可。"""
-        # 礼物页停在列表底部，上方仍露出珍品道具。
-        offset = 0.11 if page == self.GIFT else 0
         area = self.task.box_of_screen(0.13, 0.09 + offset, 0.94, 0.80 + offset)
         # 同一标记只搜索一次，多个礼物共用匹配结果。
         by_badge: dict[FeatureList, list[list[FeatureList]]] = {}
@@ -94,6 +92,8 @@ class ShinyTreasureShop:
         Returns:
             当前分类完成时返回 True，购买重试耗尽时返回 False，停止后续采购。
         """
+        # 礼物页停在列表底部，上方仍露出珍品道具。
+        offset = 0.11 if page == self.GIFT else 0
         attempts = 0
         idle_since = None
         for frame in self.task.loop(120):
@@ -111,7 +111,7 @@ class ShinyTreasureShop:
             elif current == self.PURCHASE:
                 idle_since = None
                 self.task.click(0.762, 0.57)
-            elif current == page and (item := self._find_item(frame, page, rules)):
+            elif current == page and (item := self._find_item(frame, rules, offset)):
                 idle_since = None
                 attempts = 0
                 self.task.click_box(item)

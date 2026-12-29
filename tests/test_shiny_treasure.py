@@ -110,14 +110,14 @@ class TestShinyTreasure(unittest.TestCase):
         cards = cv2.imread("ok_templates/shiny_cards.png")
         assert cards is not None and sold is not None
         self.assertEqual(shop._get_page(sold), shop.CHARACTER)
-        self.assertIsNone(shop._find_item(sold, shop.CHARACTER, [ItemRule(badge=F.shiny_discount, requires=[])]))
+        self.assertIsNone(shop._find_item(sold, [ItemRule(badge=F.shiny_discount, requires=[])]))
         self.assertEqual(shop._get_page(cards), shop.CARDS)
         required = ItemRule(badge=F.shiny_discount, requires=[F.shiny_rainbow])
-        badge = shop._find_item(cards, shop.CARDS, [required])
+        badge = shop._find_item(cards, [required])
         self.assertLess(badge.center()[0], 350)
         # 移除幻彩卡的折扣标记，其他卡的折扣不能触发购买。
         cards[170:230, 270:328] = 0
-        self.assertIsNone(shop._find_item(cards, shop.CARDS, [required]))
+        self.assertIsNone(shop._find_item(cards, [required]))
         self.assertEqual(shop._get_page(cv2.imread("ok_templates/shiny_48-26.png")), shop.PURCHASE_MAX)
 
         gifts = cv2.imread("ok_templates/shiny_gifts.png")
@@ -125,24 +125,26 @@ class TestShinyTreasure(unittest.TestCase):
         self.assertEqual(shop._get_page(gifts), shop.GIFT)
         for i, icon in enumerate(ShinyTreasureShop.GIFTS.values()):
             with self.subTest(icon=icon):
-                x, y = shop._find_item(gifts, shop.GIFT, [ItemRule(badge=F.shiny_discount, requires=[icon])]).center()
+                x, y = shop._find_item(gifts, [ItemRule(badge=F.shiny_discount, requires=[icon])], offset=0.11).center()
                 self.assertAlmostEqual(x, 298 + 257 * (i % 6), delta=3)
                 self.assertAlmostEqual(y, 324 + 360 * (i // 6), delta=3)
         jewelry = ItemRule(badge=F.shiny_discount, requires=[F.shiny_gift_jewelry])
         tea = ItemRule(badge=F.shiny_discount, requires=[F.shiny_gift_tea])
         self.assertIsNone(
             shop._find_item(
-                gifts, shop.GIFT, [ItemRule(badge=F.shiny_discount, requires=[F.shiny_gift_jewelry, F.shiny_gift_tea])]
+                gifts,
+                [ItemRule(badge=F.shiny_discount, requires=[F.shiny_gift_jewelry, F.shiny_gift_tea])],
+                offset=0.11,
             )
         )
         # 即使上一栏也出现折扣标记，礼物页也只搜索标题以下的商品。
         gifts[110:175, 265:330] = gifts[290:355, 265:330]
         gifts[290:355, 265:330] = 0
         self.assertGreater(
-            shop._find_item(gifts, shop.GIFT, [ItemRule(badge=F.shiny_discount, requires=[])]).center()[1], 215
+            shop._find_item(gifts, [ItemRule(badge=F.shiny_discount, requires=[])], offset=0.11).center()[1], 215
         )
-        self.assertIsNone(shop._find_item(gifts, shop.GIFT, [jewelry]))
-        self.assertIsNotNone(shop._find_item(gifts, shop.GIFT, [jewelry, tea]))
+        self.assertIsNone(shop._find_item(gifts, [jewelry], offset=0.11))
+        self.assertIsNotNone(shop._find_item(gifts, [jewelry, tea], offset=0.11))
 
     def test_gift_switch_and_selection(self):
         task, shop = self.task, self.shop
