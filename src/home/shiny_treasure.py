@@ -10,7 +10,6 @@ from src.data.page import page_home, page_home_shiny_treasure, page_main
 
 
 class ItemRule(TypedDict):
-    badge: FeatureList
     requires: list[FeatureList]
 
 
@@ -71,20 +70,13 @@ class ShinyTreasureShop:
     def _find_item(self, frame, rules: list[ItemRule], offset: float = 0):
         """每组以折扣标记定位商品，同一张卡内满足任一组的全部模板即可。"""
         area = self.task.box_of_screen(0.13, 0.09 + offset, 0.94, 0.80 + offset)
-        # 同一标记只搜索一次，多个礼物共用匹配结果。
-        by_badge: dict[FeatureList, list[list[FeatureList]]] = {}
-        for rule in rules:
-            by_badge.setdefault(rule["badge"], []).append(rule["requires"])
-        for badge, alternatives in by_badge.items():
-            for item in self.task.find_feature(badge, box=area, frame=frame):
-                if [] in alternatives:
+        for item in self.task.find_feature(FeatureList.shiny_discount, box=area, frame=frame):
+            x, y = item.center()
+            left, top = x / self.task.width, y / self.task.height
+            card = self.task.box_of_screen(left, top, left + 210 / 1920, top + 200 / 1080)
+            for rule in rules:
+                if all(self.task.find_one(key, box=card, frame=frame) for key in rule["requires"]):
                     return item
-                x, y = item.center()
-                left, top = x / self.task.width, y / self.task.height
-                card = self.task.box_of_screen(left, top, left + 210 / 1920, top + 200 / 1080)
-                for targets in alternatives:
-                    if all(self.task.find_one(key, box=card, frame=frame) for key in targets):
-                        return item
         return None
 
     def _buy_page(self, page: int, rules: list[ItemRule]) -> bool:
@@ -137,17 +129,14 @@ class ShinyTreasureShop:
 
     def run(self) -> None:
         """家园中枢 → 闪亮奇珍 → 角色养成 → 幻彩星结卡 → 奇波养成 → 可选礼物。"""
-        discount = FeatureList.shiny_discount
         pages: list[tuple[int, list[ItemRule]]] = []
         for page in (self.CHARACTER, self.CARDS, self.KIBO):
             if self.task.config.get(self.SWITCHES[page], True):
                 required = [FeatureList.shiny_rainbow] if page == self.CARDS else []
-                pages.append((page, [{"badge": discount, "requires": required}]))
+                pages.append((page, [{"requires": required}]))
         if self.task.config.get(self.SWITCHES[self.GIFT], False):
             gifts: list[ItemRule] = [
-                {"badge": discount, "requires": [icon]}
-                for name, icon in self.GIFTS.items()
-                if self.task.config.get(name, False)
+                {"requires": [icon]} for name, icon in self.GIFTS.items() if self.task.config.get(name, False)
             ]
             if gifts:
                 pages.append((self.GIFT, gifts))
