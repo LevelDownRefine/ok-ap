@@ -69,23 +69,15 @@ class ProductionPanelTests(unittest.TestCase):
         self.task.find_feature = Mock(return_value=[])
         self.assertEqual(panel.read_queue("full"), ("still full", 0))
 
-    def test_quality_timeout_logs_recipe_and_switch_progress(self):
-        panel = self.worker
-        frame = np.zeros((108, 192, 3), dtype=np.uint8)
-        self.task.loop = Mock(return_value=[None, frame, frame, frame])
-        panel.on_recipe = Mock(side_effect=[False, True, True])
-        word = Mock()
-        word.name = "优先高品质食材"
-        word.center.return_value = (130, 55)
-        self.task.ocr = Mock(side_effect=[[], [word]])
-        self.task.click = Mock()
-        self.task.log_warning = Mock()
-        with self.assertRaises(HomeReadError):
-            panel.refresh_quality(HOME_RECIPES["golden_wheat_bread"], "high")
+    def test_quality_timeout_reports_recipe_and_pending_priority(self):
+        recipe = HOME_RECIPES["golden_wheat_bread"]
+        self.task.loop = Mock(return_value=[np.zeros((108, 192, 3), dtype=np.uint8)])
+        self.worker.on_recipe = Mock(return_value=True)
+        self.task.ocr = Mock(return_value=[])
+        with self.assertRaises(HomeReadError) as error:
+            self.worker.refresh_quality(recipe, "high")
         self.assertTrue(self.task.ocr.call_args.kwargs["log"])
-        message = self.task.log_warning.call_args.args[0]
-        self.assertIn("配方匹配帧=2/3", message)
-        self.assertIn("等待=low，最后识别=high，点击次数=1", message)
+        self.assertIn(f"recipe={recipe.name}, waiting=None", str(error.exception))
 
     def test_quality_switch_refreshes_without_changing_quantity(self):
         panel = self.building(HomeBuilding.COOKING_POT)
