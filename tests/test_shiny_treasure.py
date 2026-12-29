@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 
 import cv2
 from ok.feature.Box import Box
@@ -179,6 +179,15 @@ class TestShinyTreasure(unittest.TestCase):
                 ItemRule(badge=F.shiny_discount, requires=[F.shiny_gift_tea]),
             ],
         )
+
+    def test_missing_category_area(self):
+        self.task.find_one.return_value = None
+        self.task.tr.side_effect = str
+        with (
+            patch.object(page_home_shiny_treasure, "relative_box", None),
+            self.assertRaisesRegex(ValueError, "分类搜索区域"),
+        ):
+            self.shop._get_page("shop")
 
     def test_slider_positions(self):
         task, shop = self.task, self.shop

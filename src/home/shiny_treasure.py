@@ -45,7 +45,8 @@ class ShinyTreasureShop:
             x = slider.center()[0] * 1920 / self.task.width
             return self.PURCHASE_MAX if abs(x - 1338) <= 3 else self.PURCHASE
         shop = page_home_shiny_treasure
-        assert shop.relative_box is not None
+        if shop.relative_box is None:
+            raise ValueError(self.task.tr("闪亮奇珍未配置分类搜索区域。"))
         kwargs = dict(shop.check_kwargs)
         kwargs["box"] = self.task.box_of_screen(*shop.relative_box)
         if selected := self.task.find_one(shop.check_feature, frame=frame, **kwargs):

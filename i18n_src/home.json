@@ -1357,6 +1357,12 @@
     "ja_JP": "きらめく珍宝",
     "ko_KR": "빛나는 보물"
   },
+  "闪亮奇珍未配置分类搜索区域。": {
+    "zh_TW": "閃亮奇珍未設定分類搜尋區域。",
+    "en_US": "The category search area for Shiny Treasures is not configured.",
+    "ja_JP": "きらめく珍宝のカテゴリ検索範囲が設定されていません。",
+    "ko_KR": "빛나는 보물의 카테고리 검색 영역이 설정되지 않았습니다."
+  },
   "队列被占用": {
     "zh_TW": "佇列被佔用",
     "en_US": "Queue occupied",
