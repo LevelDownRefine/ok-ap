@@ -193,8 +193,8 @@
   },
   "冷香蜡烛": {
     "zh_TW": "冷香蠟燭",
-    "en_US": "Scented Candle",
-    "ja_JP": "アロマキャンドル",
+    "en_US": "Cool Aroma Candle",
+    "ja_JP": "冷香キャンドル",
     "ko_KR": "향초"
   },
   "出售": {
@@ -577,8 +577,8 @@
   },
   "手捧花束": {
     "zh_TW": "手捧花束",
-    "en_US": "Bouquet",
-    "ja_JP": "花束",
+    "en_US": "Handheld Bouquet",
+    "ja_JP": "ブーケ",
     "ko_KR": "꽃다발"
   },
   "按实际入包数量完成请求。制作时会消耗家园订单所列物品并交单。": {
@@ -841,8 +841,8 @@
   },
   "桌上游戏组合": {
     "zh_TW": "桌上遊戲組合",
-    "en_US": "Board Game Set",
-    "ja_JP": "ボードゲームセット",
+    "en_US": "Tabletop Game Set",
+    "ja_JP": "卓上ゲームセット",
     "ko_KR": "보드게임 세트"
   },
   "正在执行生产计划…": {
@@ -883,8 +883,8 @@
   },
   "水晶饰品套装": {
     "zh_TW": "水晶飾品套裝",
-    "en_US": "Crystal Jewelry Set",
-    "ja_JP": "クリスタルアクセサリーセット",
+    "en_US": "Crystal Accessory Set",
+    "ja_JP": "水晶の装飾セット",
     "ko_KR": "수정 장신구 세트"
   },
   "汇总背包中各星级的产物，按「库存 ÷ 比例」由缺到足轮选最多 12 格种子（更缺且数量不少于当前项的优先入选），再按更缺、同种数量多、同量高星排序配置。": {
@@ -924,9 +924,9 @@
     "ko_KR": "게임 내 작업이 반영되었지만 장부가 변경되었습니다. 재고와 제작 요청을 확인한 후 계속하세요."
   },
   "满盛果篮": {
-    "zh_TW": "滿盛果籃",
-    "en_US": "Full Fruit Basket",
-    "ja_JP": "山盛りの果物かご",
+    "zh_TW": "滿盛水果籃",
+    "en_US": "Brimming Fruit Basket",
+    "ja_JP": "山盛り果物かご",
     "ko_KR": "과일 바구니"
   },
   "点击失败，已停止购买。": {
@@ -938,7 +938,7 @@
   "烤肉饭兑换券": {
     "zh_TW": "烤肉飯兌換券",
     "en_US": "Grilled Meat Rice Voucher",
-    "ja_JP": "焼肉丼引換券",
+    "ja_JP": "炙り肉丼の引換券",
     "ko_KR": "고기덮밥 교환권"
   },
   "物品": {
@@ -992,7 +992,7 @@
   "皮革手帐本": {
     "zh_TW": "皮革手帳本",
     "en_US": "Leather Journal",
-    "ja_JP": "革の手帳",
+    "ja_JP": "皮革の手帳",
     "ko_KR": "가죽 수첩"
   },
   "目前仅支持收取": {
@@ -1061,8 +1061,8 @@
   },
   "红宝虫手帕": {
     "zh_TW": "紅寶蟲手帕",
-    "en_US": "Ruby Bug Handkerchief",
-    "ja_JP": "紅宝虫のハンカチ",
+    "en_US": "Rubybug Handkerchief",
+    "ja_JP": "ルビッツのハンカチ",
     "ko_KR": "루비벌레 손수건"
   },
   "终端": {
@@ -1125,8 +1125,8 @@
   },
   "苗鸡玩偶": {
     "zh_TW": "苗雞玩偶",
-    "en_US": "Chick Plush",
-    "ja_JP": "ヒヨコのぬいぐるみ",
+    "en_US": "Sprout Chick Plushie",
+    "ja_JP": "キャベッコのぬいぐるみ",
     "ko_KR": "병아리 인형"
   },
   "药剂": {
@@ -1356,12 +1356,6 @@
     "en_US": "Shiny Treasures",
     "ja_JP": "きらめく珍宝",
     "ko_KR": "빛나는 보물"
-  },
-  "闪亮奇珍未配置分类搜索区域。": {
-    "zh_TW": "閃亮奇珍未設定分類搜尋區域。",
-    "en_US": "The category search area for Shiny Treasures is not configured.",
-    "ja_JP": "きらめく珍宝のカテゴリ検索範囲が設定されていません。",
-    "ko_KR": "빛나는 보물의 카테고리 검색 영역이 설정되지 않았습니다."
   },
   "队列被占用": {
     "zh_TW": "佇列被佔用",

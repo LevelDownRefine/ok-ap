@@ -182,7 +182,6 @@ class TestShinyTreasure(unittest.TestCase):
 
     def test_missing_category_area(self):
         self.task.find_one.return_value = None
-        self.task.tr.side_effect = str
         with (
             patch.object(page_home_shiny_treasure, "relative_box", None),
             self.assertRaisesRegex(ValueError, "分类搜索区域"),
