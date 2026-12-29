@@ -173,8 +173,8 @@ class AccountConfigTab(CustomTab):
         self.add_card(self.tr("任务属性配置"), editor_widget)
 
         self.save_base_button.clicked.connect(self.save_base_settings)
-        self.account_selector.currentTextChanged.connect(self.on_account_changed)
-        self.task_selector.currentTextChanged.connect(self.on_task_changed)
+        self.account_selector.currentTextChanged.connect(self.on_selection_changed)
+        self.task_selector.currentTextChanged.connect(self.on_selection_changed)
         self.save_current_config_button.clicked.connect(self.save_current_account_config)
         self.clear_task_override_button.clicked.connect(self.clear_current_task_override)
         self.clear_account_override_button.clicked.connect(self.clear_current_account_overrides)
@@ -294,13 +294,7 @@ class AccountConfigTab(CustomTab):
             self.task_selector.blockSignals(False)
 
     # ---------- 渲染 ----------
-    def on_account_changed(self, _):
-        if self._building:
-            return
-        self._save_pending_changes()
-        self.render_task_editor()
-
-    def on_task_changed(self, _):
+    def on_selection_changed(self, _):
         if self._building:
             return
         self._save_pending_changes()
@@ -450,7 +444,7 @@ class AccountConfigTab(CustomTab):
         if show_status:
             account = self.current_account_name or self.current_account_key
             message = self.tr("已保存当前账号配置" if changed else "当前账号配置没有变化")
-            print(f"{message}：{account}")
+            self._set_status(f"{message}：{account}")
         return changed
 
     def save_base_settings(self):

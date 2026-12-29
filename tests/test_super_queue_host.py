@@ -2110,6 +2110,11 @@ class GuiCase(QueueFixture):
         self.assertEqual(accounts.get_account_task_overrides("first", "DailyTask"), {})
         self.assertTrue(accounts.get_account_task_overrides("second", "DailyTask")["委托每日"])
 
+        tab.save_current_config_button.click()
+        self.assertEqual(tab.status_label.text(), "已保存当前账号配置：first")
+        tab.save_current_config_button.click()
+        self.assertEqual(tab.status_label.text(), "当前账号配置没有变化：first")
+
     def test_terminal_targets_include_game_priorities(self):
         choices = self.tab.choices("order")
         for key, mode in FOOD_PRIORITIES.items():
