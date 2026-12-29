@@ -163,22 +163,25 @@ class TestShinyTreasure(unittest.TestCase):
 
     def test_gift_switch_and_selection(self):
         task, shop = self.task, self.shop
-        shop._wait_page = Mock()
-        shop._buy_page = Mock(return_value=True)
         task.loop = Mock(return_value=[])
-        for settings in ({"水晶饰品套装": True}, {"购买礼物": True}):
-            task.config = settings
-            shop.run()
-            shop._wait_page.assert_called_with(shop.KIBO)
-        task.config = {"购买礼物": True, "水晶饰品套装": True, "特制花草茶": True}
-        shop.run()
-        shop._buy_page.assert_called_with(
-            shop.GIFT,
-            [
-                ItemRule(requires=[F.shiny_gift_jewelry]),
-                ItemRule(requires=[F.shiny_gift_tea]),
-            ],
-        )
+        standard = [
+            (shop.CHARACTER, [ItemRule(requires=[])]),
+            (shop.CARDS, [ItemRule(requires=[F.shiny_rainbow])]),
+            (shop.KIBO, [ItemRule(requires=[])]),
+        ]
+        gifts = [ItemRule(requires=[F.shiny_gift_jewelry]), ItemRule(requires=[F.shiny_gift_tea])]
+        for settings, expected in (
+            ({"水晶饰品套装": True}, standard),
+            ({"购买礼物": True}, standard),
+            ({"购买礼物": True, "水晶饰品套装": True, "特制花草茶": True}, [*standard, (shop.GIFT, gifts)]),
+        ):
+            with self.subTest(settings=settings):
+                task.config = settings
+                shop._wait_page = Mock()
+                shop._buy_page = Mock(return_value=True)
+                shop.run()
+                self.assertEqual(shop._wait_page.call_args_list, [call(page) for page, _ in expected])
+                self.assertEqual(shop._buy_page.call_args_list, [call(page, rules) for page, rules in expected])
 
     def test_missing_category_area(self):
         self.task.find_one.return_value = None
