@@ -265,7 +265,8 @@ class ProductionPanel:
     def _words(self, frame, region):
         h, w = frame.shape[:2]
         return [
-            (b.name, b.center()[0] / w, b.center()[1] / h) for b in self.task.ocr(*region, frame=frame, threshold=0.55)
+            (b.name, b.center()[0] / w, b.center()[1] / h)
+            for b in self.task.ocr(*region, frame=frame, threshold=0.55, log=region == QUALITY_SWITCH)
         ]
 
     def _text(self, frame, region):
@@ -418,10 +419,18 @@ class ProductionPanel:
 
     def refresh_quality(self, recipe: HomeRecipe, target):
         # 手动改过原料时标签不会变化。需要刷新时先确认反向选项，再切回目标。
-        priority = None
+        priority = last_seen = None
+        frames = matched = clicks = 0
         for frame in self.task.loop(10, raise_if_time_out=False):
-            if frame is None or not self.on_recipe(frame, recipe) or not (control := self._quality_control(frame)):
+            if frame is None:
                 continue
+            frames += 1
+            if not self.on_recipe(frame, recipe):
+                continue
+            matched += 1
+            if not (control := self._quality_control(frame)):
+                continue
+            last_seen = control[0]
             if priority is None:
                 priority = target
                 if control[0] == target == "high":
@@ -431,6 +440,11 @@ class ProductionPanel:
                     return frame
                 priority = target
             self.task.click(*control[1:], after_sleep=0.30)
+            clicks += 1
+        self.task.log_warning(
+            f"原料品质切换超时：配方={recipe.name}，配方匹配帧={matched}/{frames}，目标={target}，"
+            f"等待={priority or target}，最后识别={last_seen}，点击次数={clicks}"
+        )
         raise HomeReadError(f"Cannot verify {target} ingredient priority")
 
     has_red_ingredient_count = staticmethod(has_red_ingredient_count)
