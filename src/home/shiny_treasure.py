@@ -30,6 +30,7 @@ class ShinyTreasureShop:
         "红宝虫手帕": FeatureList.shiny_gift_hanky,
     }
     CHARACTER, CARDS, KIBO, TREASURE, GIFT = CATEGORIES = (222, 334, 446, 558, 670)
+    SWITCHES = {CHARACTER: "购买角色养成", CARDS: "购买幻彩星结卡", KIBO: "购买奇波养成", GIFT: "购买礼物"}
     PURCHASE = -1
     PURCHASE_MAX = -2
     MAX_PURCHASE_ATTEMPTS = 3
@@ -64,7 +65,7 @@ class ShinyTreasureShop:
             if current == target:
                 return
             if current in self.CATEGORIES:
-                self.task.click(0.07, target / 1080, after_sleep=1)
+                self.task.click(0.07, target / 1080, name=self.SWITCHES[target], after_sleep=1)
 
     def _find_item(self, frame, rules: list[ItemRule], offset: float = 0):
         """每组以折扣标记定位商品，同一张卡内满足任一组的全部模板即可。"""
@@ -103,6 +104,14 @@ class ShinyTreasureShop:
             if frame is None or self.task.is_loading_screen(frame):
                 idle_since = None
                 continue
+            if self.task.handle_claim_popup(frame):
+                if attempts:
+                    self.task.log_info(f"闪亮奇珍：{self.SWITCHES[page]}，已获奖励，购买点击 {attempts} 次")
+                attempts = 0
+                idle_since = None
+                # 等待领奖动画退场后再取帧，避免下一次点击被吞。
+                self.task.sleep(0.5)
+                continue
             current = self._get_page(frame)
             if current in (self.PURCHASE, self.PURCHASE_MAX) and attempts >= self.MAX_PURCHASE_ATTEMPTS:
                 self.task.log_info(f"闪亮奇珍：点击购买 {attempts} 次后弹窗仍在，可能余额不足，结束采购")
@@ -110,17 +119,14 @@ class ShinyTreasureShop:
             if current == self.PURCHASE_MAX:
                 idle_since = None
                 attempts += 1
-                self.task.click(0.665, 0.628, after_sleep=1)
+                self.task.click(0.665, 0.628, name="闪亮奇珍购买", after_sleep=1)
             elif current == self.PURCHASE:
                 idle_since = None
-                self.task.click(0.762, 0.57)
+                self.task.click(0.762, 0.57, name="闪亮奇珍 MAX")
             elif current == page and (item := self._find_item(frame, rules, offset)):
                 idle_since = None
                 attempts = 0
                 self.task.click_box(item)
-            elif self.task.handle_claim_popup(frame):
-                attempts = 0
-                idle_since = None
             elif idle_since is None:
                 idle_since = self.task.active_time()
             elif self.task.active_time() - idle_since >= 2:
@@ -130,16 +136,13 @@ class ShinyTreasureShop:
 
     def run(self) -> None:
         """家园中枢 → 闪亮奇珍 → 角色养成 → 幻彩星结卡 → 奇波养成 → 可选礼物。"""
-        if not self.task.ui_ensure(page_home_shiny_treasure):
-            raise TaskDisabledException()
-
         discount = FeatureList.shiny_discount
-        pages: list[tuple[int, list[ItemRule]]] = [
-            (self.CHARACTER, [{"badge": discount, "requires": []}]),
-            (self.CARDS, [{"badge": discount, "requires": [FeatureList.shiny_rainbow]}]),
-            (self.KIBO, [{"badge": discount, "requires": []}]),
-        ]
-        if self.task.config.get("购买礼物", False):
+        pages: list[tuple[int, list[ItemRule]]] = []
+        for page in (self.CHARACTER, self.CARDS, self.KIBO):
+            if self.task.config.get(self.SWITCHES[page], True):
+                required = [FeatureList.shiny_rainbow] if page == self.CARDS else []
+                pages.append((page, [{"badge": discount, "requires": required}]))
+        if self.task.config.get(self.SWITCHES[self.GIFT], False):
             gifts: list[ItemRule] = [
                 {"badge": discount, "requires": [icon]}
                 for name, icon in self.GIFTS.items()
@@ -148,8 +151,13 @@ class ShinyTreasureShop:
             if gifts:
                 pages.append((self.GIFT, gifts))
 
+        if not pages:
+            return
+        if not self.task.ui_ensure(page_home_shiny_treasure):
+            raise TaskDisabledException()
         for page, rules in pages:
             self._wait_page(page)
+            self.task.log_info(f"闪亮奇珍：开始{self.SWITCHES[page]}")
             if not self._buy_page(page, rules):
                 break
         for frame in self.task.loop(10):

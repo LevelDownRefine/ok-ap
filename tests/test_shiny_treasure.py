@@ -33,7 +33,7 @@ class TestShinyTreasure(unittest.TestCase):
             side_effect=lambda frame: {
                 "shop": shop.CHARACTER,
                 "max": shop.PURCHASE_MAX,
-                "reward": None,
+                "reward": shop.CHARACTER,
             }[frame]
         )
         task.handle_claim_popup = Mock(side_effect=lambda frame: frame == "reward")
@@ -45,7 +45,9 @@ class TestShinyTreasure(unittest.TestCase):
         shop.run()
         self.assertEqual(task.ui_ensure.call_args_list, [call(page_home_shiny_treasure), call(page_main)])
         shop._wait_page.assert_called_once_with(shop.CHARACTER)
-        self.assertEqual(task.click.call_args_list, [call(0.665, 0.628, after_sleep=1)] * 4)
+        self.assertEqual(task.click.call_args_list, [call(0.665, 0.628, name="闪亮奇珍购买", after_sleep=1)] * 4)
+        task.sleep.assert_any_call(0.5)
+        self.assertEqual(task.click_box.call_count, 2)
         self.assertEqual(task.send_key.call_args_list, [call("esc", after_sleep=1)])
 
     def test_page_route_enters_and_retries_hovered_shiny_entry_and_ignores_purchase_dialog(self):
@@ -145,6 +147,19 @@ class TestShinyTreasure(unittest.TestCase):
         )
         self.assertIsNone(shop._find_item(gifts, [jewelry], offset=0.11))
         self.assertIsNotNone(shop._find_item(gifts, [jewelry, tea], offset=0.11))
+
+    def test_disabled_categories_skip_navigation(self):
+        task, shop = self.task, self.shop
+        task.config = dict.fromkeys(shop.SWITCHES.values(), False)
+        shop.run()
+        task.ui_ensure.assert_not_called()
+        task.config["购买幻彩星结卡"] = True
+        task.loop = Mock(return_value=[])
+        shop._wait_page = Mock()
+        shop._buy_page = Mock(return_value=True)
+        shop.run()
+        shop._wait_page.assert_called_once_with(shop.CARDS)
+        shop._buy_page.assert_called_once_with(shop.CARDS, [{"badge": F.shiny_discount, "requires": [F.shiny_rainbow]}])
 
     def test_gift_switch_and_selection(self):
         task, shop = self.task, self.shop
