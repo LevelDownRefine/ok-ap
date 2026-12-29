@@ -444,7 +444,7 @@ class AccountConfigTab(CustomTab):
         if show_status:
             account = self.current_account_name or self.current_account_key
             message = self.tr("已保存当前账号配置" if changed else "当前账号配置没有变化")
-            self._set_status(f"{message}：{account}")
+            print(f"{message}：{account}")
         return changed
 
     def save_base_settings(self):
