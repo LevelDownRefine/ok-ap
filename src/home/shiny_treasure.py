@@ -43,8 +43,11 @@ class ShinyTreasureShop:
         if slider := self.task.find_one(FeatureList.shiny_slider, box=track, frame=frame):
             x = slider.center()[0] * 1920 / self.task.width
             return self.PURCHASE_MAX if abs(x - 1338) <= 3 else self.PURCHASE
-        area = self.task.box_of_screen(0.049, 232 / 1080, 0.092, 716 / 1080)
-        if selected := self.task.find_one(FeatureList.shiny_selected, box=area, frame=frame):
+        shop = page_home_shiny_treasure
+        kwargs = dict(shop.check_kwargs)
+        if shop.relative_box is not None:
+            kwargs["box"] = self.task.box_of_screen(*shop.relative_box)
+        if selected := self.task.find_one(shop.check_feature, frame=frame, **kwargs):
             # 光圈模板中心在分类点击位置下方 28 像素（1080p）。
             y = selected.center()[1] * 1080 / self.task.height - 28
             for page in self.CATEGORIES:
