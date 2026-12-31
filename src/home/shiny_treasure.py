@@ -81,7 +81,7 @@ class ShinyTreasureShop:
             if before is not None and hamming_distance(before, current) > 8:
                 return
             before = current
-            self.task.scroll(0.5, 0.5, -24, after_sleep=1)
+            self.task.scroll(0.5, 0.5, -24, after_sleep=1, step=4, step_sleep=0.06)
 
     def _find_item(self, frame, rules: list[ItemRule], offset: float = 0):
         """每组以折扣标记定位商品，同一张卡内满足任一组的全部模板即可。"""

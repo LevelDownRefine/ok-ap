@@ -220,7 +220,7 @@ class TestShinyTreasure(unittest.TestCase):
         shop._wait_page = Mock()
         shop._scroll_kibo()
         shop._wait_page.assert_called_once_with(shop.KIBO)
-        self.assertEqual(task.scroll.call_args_list, [call(0.5, 0.5, -24, after_sleep=1)] * 2)
+        self.assertEqual(task.scroll.call_args_list, [call(0.5, 0.5, -24, after_sleep=1, step=4, step_sleep=0.06)] * 2)
 
     def test_slider_positions(self):
         task, shop = self.task, self.shop
