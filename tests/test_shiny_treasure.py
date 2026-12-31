@@ -217,7 +217,9 @@ class TestShinyTreasure(unittest.TestCase):
         after = cv2.imread("ok_templates/shiny_19-17.png")
         task.loop.return_value = [None, before, before, before, after]
         shop._get_page = Mock(side_effect=[None, shop.KIBO, shop.KIBO, shop.KIBO])
+        shop._wait_page = Mock()
         shop._scroll_kibo()
+        shop._wait_page.assert_called_once_with(shop.KIBO)
         self.assertEqual(task.scroll.call_args_list, [call(0.5, 0.5, -24, after_sleep=1)] * 2)
 
     def test_slider_positions(self):

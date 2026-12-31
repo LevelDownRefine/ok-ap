@@ -71,6 +71,7 @@ class ShinyTreasureShop:
 
     def _scroll_kibo(self) -> None:
         """在奇波养成分类内下翻一屏，列表未变化时重试。"""
+        self._wait_page(self.KIBO)
         before = None
         for frame in self.task.loop(10):
             if frame is None or self._get_page(frame) != self.KIBO:
