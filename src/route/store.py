@@ -15,8 +15,8 @@ from uuid import uuid4
 
 from PySide6.QtCore import QFile
 
-from src.core import queue_plans, subroute_index
-from src.core.subroute_settings import subroute_settings
+from src.core import queue_plans
+from src.core.subroute_settings import subroute_of, subroute_offset, subroute_settings
 from src.core.user_data import ROUTE_DIR, ROUTE_META_NAME, ROUTE_PLANS_FILE
 from src.data.game_map import map_catalog
 from src.workshop import store as workshop
@@ -249,10 +249,10 @@ class Route:
         return self.directory / ROUTE_META_NAME
 
     def subroute_of(self, index: int) -> tuple[int, int]:
-        return subroute_index.subroute_of(self.subroutes, index)
+        return subroute_of(self.subroutes, index)
 
     def subroute_offset(self, subroute: int) -> int:
-        return subroute_index.subroute_offset(self.subroutes, subroute)
+        return subroute_offset(self.subroutes, subroute)
 
     def start(self, index, *, subroute: int | None = None):
         if subroute is not None:
