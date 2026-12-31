@@ -69,12 +69,12 @@ class ShinyTreasureShop:
             if current in self.CATEGORIES:
                 self.task.click(0.07, target / 1080, name=self.SWITCHES[target], after_sleep=1)
 
-    def _scroll_kibo(self) -> None:
-        """在奇波养成分类内下翻一屏，列表未变化时重试。"""
-        self._wait_page(self.KIBO)
+    def _scroll_page(self, page: int) -> None:
+        """在目标分类内下翻一屏，列表未变化时重试。"""
+        self._wait_page(page)
         before = None
         for frame in self.task.loop(10):
-            if frame is None or self._get_page(frame) != self.KIBO:
+            if frame is None or self._get_page(frame) != page:
                 continue
             h, w = frame.shape[:2]
             current = perceptual_hash(frame[h // 6 : 3 * h // 4, w // 6 : 9 * w // 10])
@@ -146,36 +146,41 @@ class ShinyTreasureShop:
             self.task.sleep(0.2)
         return True
 
+    def _buy_category(self, page: int, rules: list[ItemRule], page_count: int) -> bool:
+        """从当前屏开始逐页采购，任一页购买重试耗尽时返回 False。"""
+        for index in range(page_count):
+            if index:
+                self._scroll_page(page)
+            if not self._buy_page(page, rules):
+                return False
+        return True
+
     def run(self) -> None:
         """家园中枢 → 闪亮奇珍 → 角色养成 → 幻彩星结卡 → 奇波养成 → 可选礼物。"""
-        pages: list[tuple[int, list[ItemRule]]] = []
-        for page in (self.CHARACTER, self.CARDS, self.KIBO):
+        pages: list[tuple[int, list[ItemRule], int]] = []
+        for page, page_count in ((self.CHARACTER, 1), (self.CARDS, 1), (self.KIBO, 2)):
             if self.task.config.get(self.SWITCHES[page], True):
                 required = [FeatureList.shiny_rainbow] if page == self.CARDS else []
                 rule = ItemRule(requires=required)
                 if page == self.KIBO and not self.task.config.get("购买奇波蛋", False):
                     rule["excludes"] = [FeatureList.shiny_egg]
-                pages.append((page, [rule]))
+                pages.append((page, [rule], page_count))
         if self.task.config.get(self.SWITCHES[self.GIFT], False):
             gifts: list[ItemRule] = [
                 {"requires": [icon]} for name, icon in self.GIFTS.items() if self.task.config.get(name, False)
             ]
             if gifts:
-                pages.append((self.GIFT, gifts))
+                pages.append((self.GIFT, gifts, 1))
 
         if not pages:
             return
         if not self.task.ui_ensure(page_home_shiny_treasure):
             raise TaskDisabledException()
-        for page, rules in pages:
+        for page, rules, page_count in pages:
             self._wait_page(page)
             self.task.log_info(f"闪亮奇珍：开始{self.SWITCHES[page]}")
-            if not self._buy_page(page, rules):
+            if not self._buy_category(page, rules, page_count):
                 break
-            if page == self.KIBO:
-                self._scroll_kibo()
-                if not self._buy_page(page, rules):
-                    break
         for frame in self.task.loop(10):
             if frame is None:
                 continue

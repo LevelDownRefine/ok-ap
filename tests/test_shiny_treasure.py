@@ -177,7 +177,7 @@ class TestShinyTreasure(unittest.TestCase):
         ):
             with self.subTest(settings=settings):
                 task.config = settings
-                shop._scroll_kibo = Mock()
+                shop._scroll_page = Mock()
                 shop._wait_page = Mock()
                 shop._buy_page = Mock(return_value=True)
                 shop.run()
@@ -202,7 +202,7 @@ class TestShinyTreasure(unittest.TestCase):
         kibo = cv2.imread("ok_templates/shiny_kibo.png")
         self.task.loop.return_value = []
         self.shop._wait_page = Mock()
-        self.shop._scroll_kibo = Mock()
+        self.shop._scroll_page = Mock()
         for enabled in (False, True):
             self.task.config = {"购买角色养成": False, "购买幻彩星结卡": False, "购买奇波蛋": enabled}
             self.shop._buy_page = Mock(return_value=True)
@@ -211,6 +211,18 @@ class TestShinyTreasure(unittest.TestCase):
             for purchase in self.shop._buy_page.call_args_list:
                 self.assertEqual(matcher._find_item(kibo, purchase.args[1]) is not None, enabled)
 
+    def test_failed_first_page_stops_before_scroll_and_gifts(self):
+        task, shop = self.task, self.shop
+        task.config = {"购买角色养成": False, "购买幻彩星结卡": False, "购买礼物": True, "特制花草茶": True}
+        task.loop.return_value = []
+        shop._wait_page = Mock()
+        shop._scroll_page = Mock()
+        shop._buy_page = Mock(return_value=False)
+        shop.run()
+        shop._wait_page.assert_called_once_with(shop.KIBO)
+        shop._buy_page.assert_called_once()
+        shop._scroll_page.assert_not_called()
+
     def test_kibo_scroll_retries_only_on_kibo_page(self):
         task, shop = self.task, self.shop
         before = cv2.imread("ok_templates/shiny_kibo.png")
@@ -218,7 +230,7 @@ class TestShinyTreasure(unittest.TestCase):
         task.loop.return_value = [None, before, before, before, after]
         shop._get_page = Mock(side_effect=[None, shop.KIBO, shop.KIBO, shop.KIBO])
         shop._wait_page = Mock()
-        shop._scroll_kibo()
+        shop._scroll_page(shop.KIBO)
         shop._wait_page.assert_called_once_with(shop.KIBO)
         self.assertEqual(task.scroll.call_args_list, [call(0.5, 0.5, -24, after_sleep=1, step=4, step_sleep=0.06)] * 2)
 
