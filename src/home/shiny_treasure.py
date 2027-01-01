@@ -1,7 +1,5 @@
 """闪亮奇珍折扣采购。"""
 
-from typing import NotRequired, TypedDict
-
 from ok import TaskDisabledException
 
 from src.core.base_game_task import BaseGameTask
@@ -10,9 +8,12 @@ from src.data.page import page_home, page_home_shiny_treasure, page_main
 from src.image.stability import hamming_distance, perceptual_hash
 
 
-class ItemRule(TypedDict):
-    requires: list[FeatureList]
-    excludes: NotRequired[list[FeatureList]]
+class ItemRule:
+    """定义同一商品卡必须包含和排除的模板。"""
+
+    def __init__(self, requires: list[FeatureList], excludes: list[FeatureList] | None = None):
+        self.requires = requires
+        self.excludes = excludes or []
 
 
 class ShinyTreasureShop:
@@ -91,12 +92,22 @@ class ShinyTreasureShop:
             left, top = x / self.task.width, y / self.task.height
             card = self.task.box_of_screen(left, top, left + 210 / 1920, top + 200 / 1080)
             for rule in rules:
-                excluded = rule.get("excludes", [])
-                if excluded and self.task.find_one(excluded, box=card, frame=frame):
+                if rule.excludes and self.task.find_one(rule.excludes, box=card, frame=frame):
                     continue
-                if all(self.task.find_one(key, box=card, frame=frame) for key in rule["requires"]):
+                if all(self.task.find_one(key, box=card, frame=frame) for key in rule.requires):
                     return item
         return None
+
+    def _handle_purchase_dialog(self, current: int, attempts: int) -> int | None:
+        """选择最大数量或点击购买，返回累计购买点击次数，重试耗尽时返回 None。"""
+        if attempts >= self.MAX_PURCHASE_ATTEMPTS:
+            self.task.log_info(f"闪亮奇珍：点击购买 {attempts} 次后弹窗仍在，可能余额不足，结束采购")
+            return None
+        if current == self.PURCHASE_MAX:
+            self.task.click(0.665, 0.628, name="闪亮奇珍购买", after_sleep=1)
+            return attempts + 1
+        self.task.click(0.762, 0.57, name="闪亮奇珍 MAX")
+        return attempts
 
     def _buy_page(self, page: int, rules: list[ItemRule]) -> bool:
         """购买当前分类的可见商品，连续 2 秒未找到目标时结束。
@@ -125,16 +136,11 @@ class ShinyTreasureShop:
                 self.task.sleep(0.5)
                 continue
             current = self._get_page(frame)
-            if current in (self.PURCHASE, self.PURCHASE_MAX) and attempts >= self.MAX_PURCHASE_ATTEMPTS:
-                self.task.log_info(f"闪亮奇珍：点击购买 {attempts} 次后弹窗仍在，可能余额不足，结束采购")
-                return False
-            if current == self.PURCHASE_MAX:
+            if current in (self.PURCHASE, self.PURCHASE_MAX):
                 idle_since = None
-                attempts += 1
-                self.task.click(0.665, 0.628, name="闪亮奇珍购买", after_sleep=1)
-            elif current == self.PURCHASE:
-                idle_since = None
-                self.task.click(0.762, 0.57, name="闪亮奇珍 MAX")
+                attempts = self._handle_purchase_dialog(current, attempts)
+                if attempts is None:
+                    return False
             elif current == page and (item := self._find_item(frame, rules, offset)):
                 idle_since = None
                 attempts = 0
@@ -160,14 +166,15 @@ class ShinyTreasureShop:
         pages: list[tuple[int, list[ItemRule], int]] = []
         for page, page_count in ((self.CHARACTER, 1), (self.CARDS, 1), (self.KIBO, 2)):
             if self.task.config.get(self.SWITCHES[page], True):
-                required = [FeatureList.shiny_rainbow] if page == self.CARDS else []
-                rule = ItemRule(requires=required)
-                if page == self.KIBO and not self.task.config.get("购买奇波蛋", False):
-                    rule["excludes"] = [FeatureList.shiny_egg]
+                if page == self.CARDS:
+                    rule = ItemRule(requires=[FeatureList.shiny_rainbow])
+                else:
+                    skip_eggs = page == self.KIBO and not self.task.config.get("购买奇波蛋", False)
+                    rule = ItemRule(requires=[], excludes=[FeatureList.shiny_egg] if skip_eggs else [])
                 pages.append((page, [rule], page_count))
         if self.task.config.get(self.SWITCHES[self.GIFT], False):
             gifts: list[ItemRule] = [
-                {"requires": [icon]} for name, icon in self.GIFTS.items() if self.task.config.get(name, False)
+                ItemRule(requires=[icon]) for name, icon in self.GIFTS.items() if self.task.config.get(name, False)
             ]
             if gifts:
                 pages.append((self.GIFT, gifts, 1))

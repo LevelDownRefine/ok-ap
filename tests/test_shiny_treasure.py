@@ -159,7 +159,10 @@ class TestShinyTreasure(unittest.TestCase):
         shop._buy_page = Mock(return_value=True)
         shop.run()
         shop._wait_page.assert_called_once_with(shop.CARDS)
-        shop._buy_page.assert_called_once_with(shop.CARDS, [{"requires": [F.shiny_rainbow]}])
+        shop._buy_page.assert_called_once()
+        page, rules = shop._buy_page.call_args.args
+        self.assertEqual(page, shop.CARDS)
+        self.assertEqual(rules[0].requires, [F.shiny_rainbow])
 
     def test_gift_switch_and_selection(self):
         task, shop = self.task, self.shop
@@ -183,7 +186,12 @@ class TestShinyTreasure(unittest.TestCase):
                 shop.run()
                 self.assertEqual(shop._wait_page.call_args_list, [call(page) for page, _ in expected])
                 purchases = [*expected[:3], expected[2], *expected[3:]]
-                self.assertEqual(shop._buy_page.call_args_list, [call(page, rules) for page, rules in purchases])
+                for purchase, (page, expected) in zip(shop._buy_page.call_args_list, purchases, strict=True):
+                    actual_page, rules = purchase.args
+                    self.assertEqual(actual_page, page)
+                    for rule, target in zip(rules, expected, strict=True):
+                        self.assertEqual(rule.requires, target.requires)
+                        self.assertEqual(rule.excludes, target.excludes)
 
     def test_missing_category_area(self):
         self.task.find_one.return_value = None
