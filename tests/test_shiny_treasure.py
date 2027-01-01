@@ -37,7 +37,7 @@ class TestShinyTreasure(unittest.TestCase):
             }[frame]
         )
         task.handle_claim_popup = Mock(side_effect=lambda frame: frame == "reward")
-        shop._find_item = Mock(return_value="badge")
+        shop._find_item = Mock(side_effect=lambda frame, rules, offset: ("badge", rules[0]))
         task.log_info = Mock()
         task.click_box = Mock()
         task.click = Mock()
@@ -49,6 +49,21 @@ class TestShinyTreasure(unittest.TestCase):
         task.sleep.assert_any_call(0.5)
         self.assertEqual(task.click_box.call_count, 2)
         self.assertEqual(task.send_key.call_args_list, [call("esc", after_sleep=1)])
+
+    def test_gifts_retire_only_after_purchase_reward(self):
+        task, shop = self.task, self.shop
+        tea = ItemRule(requires=[F.shiny_gift_tea])
+        jewelry = ItemRule(requires=[F.shiny_gift_jewelry])
+        frames = iter(["shop", "reward", "shop", "max", "reward", "shop", "max", "reward", "unused"])
+        task.loop.return_value = frames
+        task.handle_claim_popup.side_effect = lambda frame: frame == "reward"
+        shop._get_page = Mock(side_effect=lambda frame: shop.PURCHASE_MAX if frame == "max" else shop.GIFT)
+        shop._find_item = Mock(side_effect=lambda frame, rules, offset: (rules[0]["requires"][0], rules[0]))
+        self.assertTrue(shop._buy_page(shop.GIFT, [tea, jewelry]))
+        self.assertEqual(
+            task.click_box.call_args_list, [call(F.shiny_gift_tea), call(F.shiny_gift_tea), call(F.shiny_gift_jewelry)]
+        )
+        self.assertEqual(next(frames), "unused")
 
     def test_page_route_enters_and_retries_hovered_shiny_entry_and_ignores_purchase_dialog(self):
         executor = screen_executor()
@@ -115,7 +130,8 @@ class TestShinyTreasure(unittest.TestCase):
         self.assertIsNone(shop._find_item(sold, [ItemRule(requires=[])]))
         self.assertEqual(shop._get_page(cards), shop.CARDS)
         required = ItemRule(requires=[F.shiny_rainbow])
-        badge = shop._find_item(cards, [required])
+        badge, rule = shop._find_item(cards, [required])
+        self.assertIs(rule, required)
         self.assertLess(badge.center()[0], 350)
         # 移除幻彩卡的折扣标记，其他卡的折扣不能触发购买。
         cards[170:230, 270:328] = 0
@@ -127,7 +143,7 @@ class TestShinyTreasure(unittest.TestCase):
         self.assertEqual(shop._get_page(gifts), shop.GIFT)
         for i, icon in enumerate(ShinyTreasureShop.GIFTS.values()):
             with self.subTest(icon=icon):
-                x, y = shop._find_item(gifts, [ItemRule(requires=[icon])], offset=0.11).center()
+                x, y = shop._find_item(gifts, [ItemRule(requires=[icon])], offset=0.11)[0].center()
                 self.assertAlmostEqual(x, 298 + 257 * (i % 6), delta=3)
                 self.assertAlmostEqual(y, 324 + 360 * (i // 6), delta=3)
         jewelry = ItemRule(requires=[F.shiny_gift_jewelry])
@@ -142,7 +158,7 @@ class TestShinyTreasure(unittest.TestCase):
         # 即使上一栏也出现折扣标记，礼物页也只搜索标题以下的商品。
         gifts[110:175, 265:330] = gifts[290:355, 265:330]
         gifts[290:355, 265:330] = 0
-        self.assertGreater(shop._find_item(gifts, [ItemRule(requires=[])], offset=0.11).center()[1], 215)
+        self.assertGreater(shop._find_item(gifts, [ItemRule(requires=[])], offset=0.11)[0].center()[1], 215)
         self.assertIsNone(shop._find_item(gifts, [jewelry], offset=0.11))
         task.find_feature.reset_mock()
         self.assertIsNotNone(shop._find_item(gifts, [jewelry, tea], offset=0.11))
@@ -165,9 +181,9 @@ class TestShinyTreasure(unittest.TestCase):
         task, shop = self.task, self.shop
         task.loop = Mock(return_value=[])
         standard = [
-            (shop.CHARACTER, [ItemRule(requires=[])]),
+            (shop.CHARACTER, [ItemRule(requires=[], repeat=True)]),
             (shop.CARDS, [ItemRule(requires=[F.shiny_rainbow])]),
-            (shop.KIBO, [ItemRule(requires=[], excludes=[F.shiny_egg])]),
+            (shop.KIBO, [ItemRule(requires=[], repeat=True, excludes=[F.shiny_egg])]),
         ]
         gifts = [ItemRule(requires=[F.shiny_gift_jewelry]), ItemRule(requires=[F.shiny_gift_tea])]
         for settings, expected in (
