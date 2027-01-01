@@ -16,6 +16,40 @@ class ItemRule(TypedDict):
     excludes: NotRequired[list[FeatureList]]
 
 
+class ShoppingList:
+    """跟踪一个分类中尚未购齐的商品。"""
+
+    def __init__(self, rules: list[ItemRule]):
+        self.rules = rules.copy()
+        self._pending: ItemRule | None = None
+
+    @property
+    def completed(self) -> bool:
+        return not self.rules
+
+    def find_item(self, task: BaseGameTask, frame, offset: float = 0):
+        """每组以折扣标记定位商品，同一张卡内满足任一组的全部模板即可。"""
+        area = task.box_of_screen(0.13, 0.09 + offset, 0.94, 0.80 + offset)
+        for item in task.find_feature(FeatureList.shiny_discount, box=area, frame=frame):
+            x, y = item.center()
+            left, top = x / task.width, y / task.height
+            card = task.box_of_screen(left, top, left + 210 / 1920, top + 200 / 1080)
+            for rule in self.rules:
+                excluded = rule.get("excludes", [])
+                if excluded and task.find_one(excluded, box=card, frame=frame):
+                    continue
+                if all(task.find_one(key, box=card, frame=frame) for key in rule["requires"]):
+                    self._pending = rule
+                    return item
+        return None
+
+    def confirm_purchase(self) -> None:
+        """领奖后移除本次命中的单次规则，重复规则继续生效。"""
+        if self._pending is not None and not self._pending.get("repeat", False):
+            self.rules.remove(self._pending)
+        self._pending = None
+
+
 class ShinyTreasureShop:
     """在家园每日中购买折扣商品，星结卡只买幻彩。"""
 
@@ -84,34 +118,18 @@ class ShinyTreasureShop:
             before = current
             self.task.scroll(0.5, 0.5, -24, after_sleep=1, step=4, step_sleep=0.06)
 
-    def _find_item(self, frame, rules: list[ItemRule], offset: float = 0):
-        """每组以折扣标记定位商品，同一张卡内满足任一组的全部模板即可。"""
-        area = self.task.box_of_screen(0.13, 0.09 + offset, 0.94, 0.80 + offset)
-        for item in self.task.find_feature(FeatureList.shiny_discount, box=area, frame=frame):
-            x, y = item.center()
-            left, top = x / self.task.width, y / self.task.height
-            card = self.task.box_of_screen(left, top, left + 210 / 1920, top + 200 / 1080)
-            for rule in rules:
-                excluded = rule.get("excludes", [])
-                if excluded and self.task.find_one(excluded, box=card, frame=frame):
-                    continue
-                if all(self.task.find_one(key, box=card, frame=frame) for key in rule["requires"]):
-                    return item, rule
-        return None
-
-    def _buy_page(self, page: int, rules: list[ItemRule]) -> bool:
+    def _buy_page(self, page: int, shopping: ShoppingList) -> bool:
         """购买当前分类的可见商品，单次规则全部完成或连续 2 秒未找到目标时结束。
 
         Args:
             page: 允许点击商品的分类。
-            rules: 匹配任一规则即可，定位标记和所有附加模板必须在同一张卡内。
+            shopping: 当前分类各屏共用的采购清单。
 
         Returns:
             当前分类完成时返回 True，购买重试耗尽时返回 False，停止后续采购。
         """
         # 礼物页停在列表底部，上方仍露出珍品道具。
         offset = 0.11 if page == self.GIFT else 0
-        pending: ItemRule | None = None
         attempts = 0
         idle_since = None
         for frame in self.task.loop(120):
@@ -121,14 +139,12 @@ class ShinyTreasureShop:
             if self.task.handle_claim_popup(frame):
                 if attempts:
                     self.task.log_info(f"闪亮奇珍：{self.SWITCHES[page]}，已获奖励，购买点击 {attempts} 次")
-                    if pending is not None:
-                        rules.remove(pending)
-                pending = None
+                    shopping.confirm_purchase()
                 attempts = 0
                 idle_since = None
                 # 等待领奖动画退场后再取帧，避免下一次点击被吞。
                 self.task.sleep(0.5)
-                if not rules:
+                if shopping.completed:
                     return True
                 continue
             current = self._get_page(frame)
@@ -142,9 +158,7 @@ class ShinyTreasureShop:
             elif current == self.PURCHASE:
                 idle_since = None
                 self.task.click(0.762, 0.57, name="闪亮奇珍 MAX")
-            elif current == page and (match := self._find_item(frame, rules, offset)):
-                item, rule = match
-                pending = None if rule.get("repeat", False) else rule
+            elif current == page and (item := shopping.find_item(self.task, frame, offset)):
                 idle_since = None
                 attempts = 0
                 self.task.click_box(item)
@@ -157,11 +171,14 @@ class ShinyTreasureShop:
 
     def _buy_category(self, page: int, rules: list[ItemRule], page_count: int) -> bool:
         """从当前屏开始逐页采购，任一页购买重试耗尽时返回 False。"""
+        shopping = ShoppingList(rules)
         for index in range(page_count):
             if index:
                 self._scroll_page(page)
-            if not self._buy_page(page, rules):
+            if not self._buy_page(page, shopping):
                 return False
+            if shopping.completed:
+                break
         return True
 
     def run(self) -> None:
