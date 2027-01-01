@@ -11,9 +11,14 @@ from src.image.stability import hamming_distance, perceptual_hash
 class ItemRule:
     """定义同一商品卡必须包含和排除的模板。"""
 
-    def __init__(self, requires: list[FeatureList], excludes: list[FeatureList] | None = None):
+    def __init__(
+        self, requires: list[FeatureList], excludes: list[FeatureList] | None = None, max_purchases: int | None = 1
+    ):
+        """设置本轮购物的购买次数上限，None 表示不限次数，每次确认领奖计一次。"""
+        assert max_purchases is None or max_purchases > 0
         self.requires = requires
         self.excludes = excludes or []
+        self.remaining_purchases = max_purchases
 
 
 class PurchaseSession:
@@ -25,6 +30,11 @@ class PurchaseSession:
         self.purchase_clicks = 0
         self.idle_since: float | None = None
 
+    @property
+    def finished(self) -> bool:
+        """清单中是否已无待购商品。"""
+        return not self.rules
+
     def select(self, rule: ItemRule) -> None:
         """选中商品，开始新一轮购买。"""
         self.selected = rule
@@ -32,7 +42,12 @@ class PurchaseSession:
         self.reset_idle()
 
     def confirm_purchase(self) -> None:
-        """领奖后重置当前选择、购买次数和空闲计时。"""
+        """领奖时只扣减已点击购买的商品次数，重复关闭弹窗不会重复扣减。"""
+        rule = self.selected
+        if self.purchase_clicks and rule is not None and rule.remaining_purchases is not None:
+            rule.remaining_purchases -= 1
+            if rule.remaining_purchases == 0:
+                self.rules.remove(rule)
         self.selected = None
         self.purchase_clicks = 0
         self.reset_idle()
@@ -144,11 +159,11 @@ class ShinyTreasureShop:
         return True
 
     def _buy_page(self, page: int, rules: list[ItemRule]) -> bool:
-        """购买当前分类的可见商品，连续 2 秒未找到目标时结束。
+        """购买当前屏商品，购齐或连续 2 秒未找到目标时结束。
 
         Args:
             page: 允许点击商品的分类。
-            rules: 匹配任一规则即可，定位标记和所有附加模板必须在同一张卡内。
+            rules: 当前分类的购物清单，达到购买次数上限后移除对应规则。
 
         Returns:
             当前分类完成时返回 True，购买重试耗尽时返回 False，停止后续采购。
@@ -170,7 +185,12 @@ class ShinyTreasureShop:
                 self.task.sleep(0.5)
                 continue
             current = self._get_page(frame)
-            if current in (self.PURCHASE, self.PURCHASE_MAX):
+            # 关闭领奖弹窗的点击可能被吞，确认回到分类页再结束。
+            if session.finished:
+                if current in self.CATEGORIES:
+                    return True
+                continue
+            if session.selected is not None and current in (self.PURCHASE, self.PURCHASE_MAX):
                 if not self._handle_purchase_dialog(current, session):
                     return False
             elif current == page and (match := self._find_item(frame, session.rules, offset)):
@@ -185,6 +205,8 @@ class ShinyTreasureShop:
     def _buy_category(self, page: int, rules: list[ItemRule], page_count: int) -> bool:
         """从当前屏开始逐页采购，任一页购买重试耗尽时返回 False。"""
         for index in range(page_count):
+            if not rules:
+                break
             if index:
                 self._scroll_page(page)
             if not self._buy_page(page, rules):
@@ -200,7 +222,9 @@ class ShinyTreasureShop:
                     rule = ItemRule(requires=[FeatureList.shiny_rainbow])
                 else:
                     skip_eggs = page == self.KIBO and not self.task.config.get("购买奇波蛋", False)
-                    rule = ItemRule(requires=[], excludes=[FeatureList.shiny_egg] if skip_eggs else [])
+                    rule = ItemRule(
+                        requires=[], max_purchases=None, excludes=[FeatureList.shiny_egg] if skip_eggs else []
+                    )
                 pages.append((page, [rule], page_count))
         if self.task.config.get(self.SWITCHES[self.GIFT], False):
             gifts: list[ItemRule] = [
