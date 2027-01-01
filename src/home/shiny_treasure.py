@@ -121,7 +121,7 @@ class ShinyTreasureShop:
             if self.task.handle_claim_popup(frame):
                 if attempts:
                     self.task.log_info(f"闪亮奇珍：{self.SWITCHES[page]}，已获奖励，购买点击 {attempts} 次")
-                    if pending is not None and not pending.get("repeat", False):
+                    if pending is not None:
                         rules.remove(pending)
                 pending = None
                 attempts = 0
@@ -143,7 +143,8 @@ class ShinyTreasureShop:
                 idle_since = None
                 self.task.click(0.762, 0.57, name="闪亮奇珍 MAX")
             elif current == page and (match := self._find_item(frame, rules, offset)):
-                item, pending = match
+                item, rule = match
+                pending = None if rule.get("repeat", False) else rule
                 idle_since = None
                 attempts = 0
                 self.task.click_box(item)
@@ -157,8 +158,6 @@ class ShinyTreasureShop:
     def _buy_category(self, page: int, rules: list[ItemRule], page_count: int) -> bool:
         """从当前屏开始逐页采购，任一页购买重试耗尽时返回 False。"""
         for index in range(page_count):
-            if not rules:
-                break
             if index:
                 self._scroll_page(page)
             if not self._buy_page(page, rules):
