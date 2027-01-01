@@ -969,7 +969,7 @@ def select_orders(snapshot, cards, kiln):
     lines = tuple((card.item, card.quantity) for card in cards)
     if not lines:
         return None
-    limit = opt.TimeLimit(500)
+    limit = opt.TimeLimit(DEFAULT_OPTIONS.budget_ms)
     try:
         graph = _graph(snapshot, _requests(snapshot, False), (), limit, cards=lines, kiln=kiln)
         result = _settle_balance(snapshot, graph, limit, lines, kiln)
