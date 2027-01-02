@@ -9,8 +9,22 @@ from src.config import config
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList as F
 from src.data.page import page_home, page_home_shiny_treasure, page_main
-from src.home.shiny_treasure import ItemRule, ShinyTreasureShop
+from src.home.shiny_treasure import ItemRule, PurchaseSession, ShinyTreasureShop
 from tests.test_home_fixtures import screen_executor
+
+
+class TestPurchaseSession(unittest.TestCase):
+    def test_selection_and_reward_reset_idle_without_counting_unpaid_item(self):
+        rule = ItemRule(requires=[F.shiny_rainbow])
+        session = PurchaseSession([rule])
+        self.assertFalse(session.is_idle(0))
+        session.select(rule)
+        self.assertFalse(session.is_idle(2))
+        session.confirm_purchase()
+        self.assertFalse(session.finished)
+        self.assertIsNone(session.selected)
+        self.assertFalse(session.is_idle(4))
+        self.assertTrue(session.is_idle(6))
 
 
 class TestShinyTreasure(unittest.TestCase):

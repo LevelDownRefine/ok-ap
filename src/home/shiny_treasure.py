@@ -21,6 +21,48 @@ class ItemRule:
         self.remaining_purchases = max_purchases
 
 
+class PurchaseSession:
+    """管理当前屏的购买进度，购物清单与同分类的其他屏共享。"""
+
+    def __init__(self, rules: list[ItemRule]):
+        self.rules = rules
+        self.selected: ItemRule | None = None
+        self.attempts = 0
+        self.idle_since: float | None = None
+
+    @property
+    def finished(self) -> bool:
+        """清单中是否已无待购商品。"""
+        return not self.rules
+
+    def select(self, rule: ItemRule) -> None:
+        """选中商品，开始新一轮购买。"""
+        self.selected = rule
+        self.attempts = 0
+        self.reset_idle()
+
+    def confirm_purchase(self) -> None:
+        """领奖时只扣减已点击购买的商品次数，重复关闭弹窗不会重复扣减。"""
+        rule = self.selected
+        if self.attempts and rule is not None and rule.remaining_purchases is not None:
+            rule.remaining_purchases -= 1
+            if rule.remaining_purchases == 0:
+                self.rules.remove(rule)
+        self.selected = None
+        self.attempts = 0
+        self.reset_idle()
+
+    def reset_idle(self) -> None:
+        """中断连续未找到商品的计时。"""
+        self.idle_since = None
+
+    def is_idle(self, now: float) -> bool:
+        """按任务活跃时间判断是否已连续两秒未找到商品。"""
+        if self.idle_since is None:
+            self.idle_since = now
+        return now - self.idle_since >= 2
+
+
 class ShinyTreasureShop:
     """在家园每日中购买折扣商品，星结卡只买幻彩。"""
 
@@ -103,68 +145,57 @@ class ShinyTreasureShop:
                     return item, rule
         return None
 
-    def _handle_purchase_dialog(self, current: int, attempts: int) -> int | None:
-        """选择最大数量或点击购买，返回累计购买点击次数，重试耗尽时返回 None。"""
-        if attempts >= self.MAX_PURCHASE_ATTEMPTS:
-            self.task.log_info(f"闪亮奇珍：点击购买 {attempts} 次后弹窗仍在，可能余额不足，结束采购")
-            return None
+    def _handle_purchase_dialog(self, current: int, session: PurchaseSession) -> bool:
+        """选择最大数量或点击购买，重试耗尽时返回 False。"""
+        session.reset_idle()
+        if session.attempts >= self.MAX_PURCHASE_ATTEMPTS:
+            self.task.log_info(f"闪亮奇珍：点击购买 {session.attempts} 次后弹窗仍在，可能余额不足，结束采购")
+            return False
         if current == self.PURCHASE_MAX:
             self.task.click(0.665, 0.628, name="闪亮奇珍购买", after_sleep=1)
-            return attempts + 1
-        self.task.click(0.762, 0.57, name="闪亮奇珍 MAX")
-        return attempts
+            session.attempts += 1
+        else:
+            self.task.click(0.762, 0.57, name="闪亮奇珍 MAX")
+        return True
 
     def _buy_page(self, page: int, rules: list[ItemRule]) -> bool:
         """购买当前屏商品，购齐或连续 2 秒未找到目标时结束。
 
         Args:
             page: 允许点击商品的分类。
-            rules: 当前分类的购物清单，确认领奖后移除对应的单次规则。
+            rules: 当前分类的购物清单，达到购买次数上限后移除对应规则。
 
         Returns:
             当前分类完成时返回 True，购买重试耗尽时返回 False，停止后续采购。
         """
         # 礼物页停在列表底部，上方仍露出珍品道具。
         offset = 0.11 if page == self.GIFT else 0
-        selected: ItemRule | None = None
-        attempts = 0
-        idle_since = None
+        session = PurchaseSession(rules)
         for frame in self.task.loop(120):
             if frame is None or self.task.is_loading_screen(frame):
-                idle_since = None
+                session.reset_idle()
                 continue
             if self.task.handle_claim_popup(frame):
-                if attempts:
-                    self.task.log_info(f"闪亮奇珍：{self.SWITCHES[page]}，已获奖励，购买点击 {attempts} 次")
-                    if selected is not None and selected.remaining_purchases is not None:
-                        selected.remaining_purchases -= 1
-                        if selected.remaining_purchases == 0:
-                            rules.remove(selected)
-                selected = None
-                attempts = 0
-                idle_since = None
+                if session.attempts:
+                    self.task.log_info(f"闪亮奇珍：{self.SWITCHES[page]}，已获奖励，购买点击 {session.attempts} 次")
+                session.confirm_purchase()
                 # 等待领奖动画退场后再取帧，避免下一次点击被吞。
                 self.task.sleep(0.5)
                 continue
             current = self._get_page(frame)
             # 关闭领奖弹窗的点击可能被吞，确认回到分类页再结束。
-            if not rules:
+            if session.finished:
                 if current in self.CATEGORIES:
                     return True
                 continue
-            if selected is not None and current in (self.PURCHASE, self.PURCHASE_MAX):
-                idle_since = None
-                attempts = self._handle_purchase_dialog(current, attempts)
-                if attempts is None:
+            if session.selected is not None and current in (self.PURCHASE, self.PURCHASE_MAX):
+                if not self._handle_purchase_dialog(current, session):
                     return False
-            elif current == page and (match := self._find_item(frame, rules, offset)):
-                item, selected = match
-                idle_since = None
-                attempts = 0
+            elif current == page and (match := self._find_item(frame, session.rules, offset)):
+                item, rule = match
+                session.select(rule)
                 self.task.click_box(item)
-            elif idle_since is None:
-                idle_since = self.task.active_time()
-            elif self.task.active_time() - idle_since >= 2:
+            elif session.is_idle(self.task.active_time()):
                 break
             self.task.sleep(0.2)
         return True
