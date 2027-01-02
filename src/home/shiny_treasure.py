@@ -145,10 +145,13 @@ class ShinyTreasureShop:
                 idle_since = None
                 # 等待领奖动画退场后再取帧，避免下一次点击被吞。
                 self.task.sleep(0.5)
-                if not rules:
-                    return True
                 continue
             current = self._get_page(frame)
+            # 关闭领奖弹窗的点击可能被吞，确认回到分类页再结束。
+            if not rules:
+                if current in self.CATEGORIES:
+                    return True
+                continue
             if selected is not None and current in (self.PURCHASE, self.PURCHASE_MAX):
                 idle_since = None
                 attempts = self._handle_purchase_dialog(current, attempts)

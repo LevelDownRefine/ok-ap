@@ -55,7 +55,7 @@ class TestShinyTreasure(unittest.TestCase):
         task, shop = self.task, self.shop
         tea = ItemRule(requires=[F.shiny_gift_tea])
         jewelry = ItemRule(requires=[F.shiny_gift_jewelry])
-        frames = iter(["shop", "reward", "shop", "max", "reward", "shop", "max", "reward", "unused"])
+        frames = iter(["shop", "reward", "shop", "max", "reward", "shop", "max", "reward", "shop", "unused"])
         task.loop.return_value = frames
         task.handle_claim_popup.side_effect = lambda frame: frame == "reward"
         shop._get_page = Mock(side_effect=lambda frame: shop.PURCHASE_MAX if frame == "max" else shop.GIFT)
@@ -69,6 +69,23 @@ class TestShinyTreasure(unittest.TestCase):
             [F.shiny_gift_tea, F.shiny_gift_tea, F.shiny_gift_jewelry],
         )
         self.assertEqual(next(frames), "unused")
+
+    def test_last_reward_retries_close_until_category_returns(self):
+        task, shop = self.task, self.shop
+        rule = ItemRule(requires=[F.shiny_rainbow])
+        rules = [rule]
+        frames = iter(["shop", "max", "reward", "reward", "transition", "shop", "unused"])
+        task.loop.return_value = frames
+        task.handle_claim_popup.side_effect = lambda frame: frame == "reward"
+        shop._get_page = Mock(side_effect=[shop.CARDS, shop.PURCHASE_MAX, None, shop.CARDS])
+        shop._find_item = Mock(return_value=("card", rule))
+
+        self.assertTrue(shop._buy_page(shop.CARDS, rules))
+        self.assertEqual(next(frames), "unused")
+        self.assertEqual(task.handle_claim_popup.call_args_list.count(call("reward")), 2)
+        self.assertEqual(rule.remaining_purchases, 0)
+        task.click_box.assert_called_once_with("card")
+        task.click.assert_called_once()
 
     def test_purchase_limit_counts_rewards_across_pages_not_retries(self):
         task, shop = self.task, self.shop
