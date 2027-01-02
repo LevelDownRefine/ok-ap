@@ -22,19 +22,19 @@ class PurchaseSession:
     def __init__(self, rules: list[ItemRule]):
         self.rules = rules
         self.selected: ItemRule | None = None
-        self.attempts = 0
+        self.purchase_clicks = 0
         self.idle_since: float | None = None
 
     def select(self, rule: ItemRule) -> None:
         """选中商品，开始新一轮购买。"""
         self.selected = rule
-        self.attempts = 0
+        self.purchase_clicks = 0
         self.reset_idle()
 
     def confirm_purchase(self) -> None:
         """领奖后重置当前选择、购买次数和空闲计时。"""
         self.selected = None
-        self.attempts = 0
+        self.purchase_clicks = 0
         self.reset_idle()
 
     def reset_idle(self) -> None:
@@ -67,7 +67,7 @@ class ShinyTreasureShop:
     SWITCHES = {CHARACTER: "购买角色养成", CARDS: "购买幻彩星结卡", KIBO: "购买奇波养成", GIFT: "购买礼物"}
     PURCHASE = -1
     PURCHASE_MAX = -2
-    MAX_PURCHASE_ATTEMPTS = 3
+    MAX_PURCHASE_CLICKS = 3
 
     def __init__(self, task: BaseGameTask):
         self.task = task
@@ -133,12 +133,12 @@ class ShinyTreasureShop:
     def _handle_purchase_dialog(self, current: int, session: PurchaseSession) -> bool:
         """选择最大数量或点击购买，重试耗尽时返回 False。"""
         session.reset_idle()
-        if session.attempts >= self.MAX_PURCHASE_ATTEMPTS:
-            self.task.log_info(f"闪亮奇珍：点击购买 {session.attempts} 次后弹窗仍在，可能余额不足，结束采购")
+        if session.purchase_clicks >= self.MAX_PURCHASE_CLICKS:
+            self.task.log_info(f"闪亮奇珍：点击购买 {session.purchase_clicks} 次后弹窗仍在，可能余额不足，结束采购")
             return False
         if current == self.PURCHASE_MAX:
             self.task.click(0.665, 0.628, name="闪亮奇珍购买", after_sleep=1)
-            session.attempts += 1
+            session.purchase_clicks += 1
         else:
             self.task.click(0.762, 0.57, name="闪亮奇珍 MAX")
         return True
@@ -161,8 +161,10 @@ class ShinyTreasureShop:
                 session.reset_idle()
                 continue
             if self.task.handle_claim_popup(frame):
-                if session.attempts:
-                    self.task.log_info(f"闪亮奇珍：{self.SWITCHES[page]}，已获奖励，购买点击 {session.attempts} 次")
+                if session.purchase_clicks:
+                    self.task.log_info(
+                        f"闪亮奇珍：{self.SWITCHES[page]}，已获奖励，购买点击 {session.purchase_clicks} 次"
+                    )
                 session.confirm_purchase()
                 # 等待领奖动画退场后再取帧，避免下一次点击被吞。
                 self.task.sleep(0.5)
